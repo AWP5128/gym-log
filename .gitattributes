@@ -1,2 +1,3 @@
 * text=auto eol=lf
-vendor/supabase.js -text
+vendor/supabase.js -text -whitespace
+patch74.diff -whitespace

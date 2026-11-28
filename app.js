@@ -38,7 +38,7 @@ import { makeAuth, loadClient } from "./auth.js";
 import { readFile } from "./garminfile.js";
 import { availablePeriods, PERIOD_LABEL, CHILD, ACTIVITY_TYPES, LB_PER_KG, periodKey, periodRange, shiftKey, ukToday, firstDay, viewReport, zoneRows, hms, weightText } from "./reports.js";
 import { stackChart, legend, rowBars, compact } from "./charts.js";
-import { dedupe, matchActivities, importActivities, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
+import { dedupe, matchActivities, importActivities, garminStatus, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
 import {
   $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, wire, addItems, addChoices, sendFile, formHtml, bindForm, blocks,
 } from "./ui.js";
@@ -1712,6 +1712,7 @@ function renderGarmin() {
       const n = saving;
       saveDb(importActivities(db, curPerson(), accepted(gar.rows)));
       gar = { rows: [], dropped: 0 };
+      save(KEY.lastGarmin, new Date().toISOString());
       backupMsg = "Saved " + n + (n === 1 ? " Garmin activity." : " Garmin activities.") + " Your own workout times, distances and watts were not changed.";
       go("backup");
     },
@@ -1732,6 +1733,7 @@ function renderBackup() {
       muted("Machine names and stacks only, with no weights or notes. Family can import this file and then set their own weights.", "small") +
       '<button class="secondary" id="shareMachines">Share machines file</button>') +
     box("Import Garmin file",
+      garminStatus(db, curPerson(), load(KEY.lastGarmin, null)).map((l) => muted(esc(l))).join("") +
       muted("Heart-rate data from your watch: the file made on your laptop (gym-log-garmin-....json). You check every activity before anything is saved.", "small") +
       '<button class="secondary" id="garminBtn">Choose a Garmin file</button>' +
       '<input type="file" id="garminFile" accept=".json,application/json" style="display:none">') +

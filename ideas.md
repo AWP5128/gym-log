@@ -20,10 +20,10 @@
 - dumbells in 1 K increments to 10k then 2k increments to 20Kg
 - setup the ABS sessions - floor and any weight based exercises
 - setup cardio - run, walk, cross trainer and stationary bike
-- longer term: reporting - muscles used, any missed, total volume by day/week/month/3 months/6 months/year/total, volume by muscle group, trends on volume, time, weights, personal bests. AI analysis - suggestions for tweaks to routine, muscle groups or other soft tissue work (consider injuries and recovery), rehab. 
+- longer term: reporting - muscles used, any missed, total volume by day/week/month/3 months/6 months/year/total, volume by muscle group, trends on volume, time, weights, personal bests. AI analysis - suggestions for tweaks to routine, muscle groups or other soft tissue work (consider injuries and recovery), rehab.
 - can i get access to the Garmin data and if so how, what can i use this for - HR, effort etc.
 - setup my specific current positions on each machine/exercise. Allow for setup for other people.
-- dont forget with the leg press (for example) how different seat position impacts weights being moved. How to look at this and consider the consequences - knee flexibility, strength etc. 
+- dont forget with the leg press (for example) how different seat position impacts weights being moved. How to look at this and consider the consequences - knee flexibility, strength etc.
 
 ## To try on phone first
 - Is the weight wheel quick enough?

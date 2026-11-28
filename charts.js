@@ -81,4 +81,3 @@ export function rowBars(rows) {
   return '<div class="rows">' + rows.map((r) =>
     '<div class="rb"><span class="rn">' + esc(r.name) + '</span><span class="rt"><i style="width:' + (r.value > 0 && max > 0 ? Math.max(2, r1((r.value / max) * 100)) : 0) + "%;background:" + r.color + '"></i></span><span class="rv">' + esc(r.text) + "</span></div>").join("") + "</div>";
 }
-

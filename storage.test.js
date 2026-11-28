@@ -20,6 +20,7 @@ test("the storage names never change", () => {
     workout: "gymlog.workout",
     store: "gymlog.store",
     lastBackup: "gymlog.lastBackup",
+    lastGarmin: "gymlog.lastGarmin",
     beforeRestore: "gymlog.beforeRestore",
     sync: "gymlog.sync",
     unreadable: "gymlog.unreadable",

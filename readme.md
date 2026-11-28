@@ -1,2 +1,2 @@
 Gym workout prog
-git 
+git

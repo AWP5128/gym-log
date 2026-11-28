@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { openDb, rowsOf, gymsOf, putSets } from "./db.js";
 import { TABLES } from "./schema4.js";
 import { makeSet } from "./log.js";
-import { dedupe, matchActivities, importActivities, summarise, garminRow, NEAR_MS } from "./garmin.js";
+import { dedupe, matchActivities, importActivities, summarise, garminRow, garminStatus, NEAR_MS } from "./garmin.js";
 
 // A small saved db: one person, one gym, and workouts shaped like real ones (times only, no real data).
 const at = (day, hm) => `2026-11-${day}T${hm}:00.000Z`;
@@ -196,4 +196,15 @@ test("saving logged sets keeps the golf and walk workouts an import made, and th
   assert.equal(mine(again).length, 2);
   assert.equal(rowsOf(again, "workout").length, 2);
   assert.ok(rowsOf(again, "exercise_type").some((t) => t.id === "golf") || rowsOf(again, "exercise").some((x) => x.id === "golf"));
+});
+
+test("garminStatus says how many are saved, the newest, and when a file was last saved here", () => {
+  const row = (id, start) => ({ id, personId: "awp", garminId: id, activityType: "golf", start });
+  const db = (rows) => openDb({ ...D(), tables: { ...D().tables, garmin_activity: rows } });
+  assert.deepEqual(garminStatus(db([]), "awp", null), ["No Garmin activities saved yet."]);
+  const rows = [row("a", "2026-11-14T10:31:00.000Z"), row("b", "2026-11-27T18:20:00.000Z"), row("c", "2026-11-02T09:00:00.000Z"), { ...row("d", "2026-12-01T09:00:00.000Z"), personId: "sam" }];
+  assert.deepEqual(garminStatus(db(rows), "awp", null), ["3 activities saved. Newest: Fri 27 Nov 18:20."]);
+  assert.deepEqual(garminStatus(db(rows), "awp", "2026-11-28T17:50:00.000Z"), [
+    "3 activities saved. Newest: Fri 27 Nov 18:20.", "Last import saved on this phone: Sat 28 Nov 17:50."]);
+  assert.deepEqual(garminStatus(db([rows[0]]), "awp", null), ["1 activity saved. Newest: Sat 14 Nov 10:31."]);
 });

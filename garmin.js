@@ -190,6 +190,17 @@ const pretty = (id) => id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, " 
 const parts = (iso, opts) => Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hourCycle: "h23", ...opts }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
 const dayText = (iso) => { const p = parts(iso, { day: "numeric", month: "short" }); return p.day + " " + p.month; };
 export const whenText = (iso) => { const p = parts(iso, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); return `${p.weekday} ${p.day} ${p.month} ${p.hour}:${p.minute}`; };
+// What the Garmin box on the Backup screen says: how many activities are saved for this person, the newest one, and when a file was
+// last saved on this phone (lastImportIso, kept on the phone only). Lines of plain text.
+export function garminStatus(db, personId, lastImportIso) {
+  const mine = rowsOf(db, "garmin_activity").filter((g) => g.personId === personId && g.start);
+  if (!mine.length) return ["No Garmin activities saved yet."];
+  const newest = mine.reduce((a, g) => (ms(g.start) > ms(a) ? g.start : a), mine[0].start);
+  const lines = [mine.length + (mine.length === 1 ? " activity" : " activities") + " saved. Newest: " + whenText(newest) + "."];
+  if (lastImportIso) lines.push("Last import saved on this phone: " + whenText(lastImportIso) + ".");
+  return lines;
+}
+
 const lengthText = (s) => (s >= 3600 ? Math.floor(s / 3600) + "h " + String(Math.round((s % 3600) / 60)).padStart(2, "0") + "m" : Math.round(s / 60) + "m");
 
 // { title, detail } for one proposal: the activity, and where it goes.
