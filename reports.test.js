@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReport, availablePeriods, periodKey, periodLabel, weightText, lengthText, zoneText } from "./reports.js";
+import { buildReport, availablePeriods, periodKey, periodLabel, weightText, hms, merge, periodRange, shiftKey, viewReport, zoneRows, firstDay } from "./reports.js";
 
 // A small saved db: two gyms, one person. Dates are workout dates; sets belong to a workout exercise.
 const empty = () => ({ tables: { workout: [], workout_type: [], workout_exercise: [], logged_set: [], gym_equipment: [], exercise: [], garmin_activity: [] } });
@@ -199,12 +199,13 @@ test("quarter and year are offered only once there is more than one month or qua
   assert.deepEqual(availablePeriods(make({ visits: [visit("2026-11-02"), visit("2027-02-05")] })), ["day", "week", "month", "quarter", "year"]);
 });
 
-test("text: pounds first with kilos in brackets, lengths and zone minutes", () => {
+test("text: pounds first with kilos in brackets, and hours, minutes and seconds", () => {
   assert.equal(weightText(1000), "2,205 lb (1,000 kg)");
   assert.equal(weightText(0), "0 lb (0 kg)");
-  assert.equal(lengthText(3240), "54 min");
-  assert.equal(lengthText(3900), "1h 05m");
-  assert.equal(zoneText([240, 720, 1200, 900, 180]), "Z1 4 · Z2 12 · Z3 20 · Z4 15 · Z5 3");
+  assert.equal(hms(3930), "1:05:30");
+  assert.equal(hms(330), "0:05:30");
+  assert.equal(hms(0), "0:00:00");
+  assert.equal(hms(36000 + 59.6), "10:01:00");
 });
 
 test("a set counts under the session it was logged in, even when the exercise belongs to another (pull-ups on a legs day)", () => {
@@ -214,4 +215,109 @@ test("a set counts under the session it was logged in, even when the exercise be
     sets: [{ we: "p:g1:2026-11-20:legs:pull-up", exerciseId: "pull-up", weight: 10, reps: 5, unit: "kg" }],
   });
   assert.deepEqual(buildReport(db, "day")[0].bySession, [["legs", "Legs", 50]]);
+});
+
+test("periodRange gives the first and last day of every kind of period", () => {
+  assert.deepEqual(periodRange("2026-11-28", "day"), ["2026-11-28", "2026-11-28"]);
+  assert.deepEqual(periodRange("2026-11-23", "week"), ["2026-11-23", "2026-11-29"]);
+  assert.deepEqual(periodRange("2026-11", "month"), ["2026-11-01", "2026-11-30"]);
+  assert.deepEqual(periodRange("2028-02", "month"), ["2028-02-01", "2028-02-29"]);   // a leap year
+  assert.deepEqual(periodRange("2026-Q4", "quarter"), ["2026-10-01", "2026-12-31"]);
+  assert.deepEqual(periodRange("2026-Q1", "quarter"), ["2026-01-01", "2026-03-31"]);
+  assert.deepEqual(periodRange("2026", "year"), ["2026-01-01", "2026-12-31"]);
+});
+
+test("shiftKey steps to the next or earlier period, across month and year ends", () => {
+  assert.equal(shiftKey("2026-11-30", "day", 1), "2026-12-01");
+  assert.equal(shiftKey("2026-01-01", "day", -1), "2025-12-31");
+  assert.equal(shiftKey("2026-11-23", "week", 1), "2026-11-30");
+  assert.equal(shiftKey("2026-12-28", "week", 1), "2027-01-04");
+  assert.equal(shiftKey("2026-11-23", "week", -1), "2026-11-16");
+  assert.equal(shiftKey("2026-12", "month", 1), "2027-01");
+  assert.equal(shiftKey("2026-01", "month", -1), "2025-12");
+  assert.equal(shiftKey("2026-Q4", "quarter", 1), "2027-Q1");
+  assert.equal(shiftKey("2026-Q1", "quarter", -1), "2025-Q4");
+  assert.equal(shiftKey("2026", "year", -1), "2025");
+});
+
+const MONTH_DB = () => make({
+  visits: [
+    { gym: "g1", date: "2026-11-02", type: "legs", exercises: ["lp"] },
+    { gym: "g1", date: "2026-11-23", type: "legs", exercises: ["lp"] },
+    { gym: "g1", date: "2026-11-24", type: "arms", exercises: ["bc"] },
+    { gym: "g1", date: "2026-11-30", type: "legs", exercises: ["lp"] },
+    { gym: "g1", date: "2026-10-30", type: "abs", exercises: ["cr"] },
+  ],
+  equipment: [eq("g1", "lp", "Leg Press Machine", "kg"), eq("g1", "bc", "Bicep Curl", "kg", { exerciseTypeId: "arms" })],
+  sets: [
+    { we: "p:g1:2026-11-02:legs:lp", exerciseId: "lp", weight: 10, reps: 10, unit: "kg" },
+    { we: "p:g1:2026-11-23:legs:lp", exerciseId: "lp", weight: 20, reps: 10, unit: "kg" },
+    { we: "p:g1:2026-11-24:arms:bc", exerciseId: "bc", weight: 5, reps: 10, unit: "kg" },
+    { we: "p:g1:2026-11-30:legs:lp", exerciseId: "lp", weight: 40, reps: 10, unit: "kg" },
+  ],
+});
+
+test("viewReport: a month by week; a week that sticks out of the month only counts the days inside it", () => {
+  const v = viewReport(MONTH_DB(), "month", "2026-11");
+  assert.equal(v.label, "Nov 2026");
+  assert.deepEqual(v.range, ["2026-11-01", "2026-11-30"]);
+  assert.deepEqual(v.children.map((c) => c.key), ["2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"]);
+  assert.deepEqual(v.children.map((c) => c.short), ["1 Nov", "2 Nov", "9 Nov", "16 Nov", "23 Nov", "30 Nov"]);
+  assert.deepEqual(v.children.map((c) => c.data.weightKg), [0, 100, 0, 0, 250, 400]);   // the 30 Oct abs day is not counted in November
+  assert.equal(v.data.weightKg, 750);
+  assert.deepEqual(v.data.activities, [["legs", "Legs", 3], ["arms", "Arms", 1]]);
+});
+
+test("viewReport: a week by day keeps empty days, and a day has no children", () => {
+  const v = viewReport(MONTH_DB(), "week", "2026-11-23");
+  assert.deepEqual(v.children.map((c) => c.short), ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+  assert.deepEqual(v.children.map((c) => c.data.weightKg), [200, 50, 0, 0, 0, 0, 0]);
+  assert.equal(v.data.weightKg, 250);
+  assert.deepEqual(viewReport(MONTH_DB(), "day", "2026-11-23").children, []);
+  assert.equal(viewReport(MONTH_DB(), "week", "2026-09-07").data.weightKg, 0);   // nothing then
+});
+
+test("viewReport: a quarter by month", () => {
+  const v = viewReport(MONTH_DB(), "quarter", "2026-Q4");
+  assert.deepEqual(v.children.map((c) => [c.key, c.short]), [["2026-10", "Oct"], ["2026-11", "Nov"], ["2026-12", "Dec"]]);
+  assert.deepEqual(v.children[0].data.activities, [["abs", "Abs", 1]]);
+});
+
+test("merge adds days up: counts, weights, muscles and heart-rate time by kind of activity", () => {
+  const db = make({
+    garmin: [
+      act("1", "golf", "2026-11-20T09:00:00Z", 1000, [100, 100, 100, 100, 100]),
+      act("2", "golf", "2026-11-21T09:00:00Z", 2000, [200, 200, 200, 200, 200]),
+      act("3", "elliptical", "2026-11-21T18:00:00Z", 600, [60, 60, 60, 60, 60]),
+    ],
+  });
+  const m = merge(buildReport(db, "day"));
+  assert.equal(m.zones.durationS, 3600);
+  assert.deepEqual(m.zones.secs, [360, 360, 360, 360, 360]);
+  assert.equal(m.zones.below, 1800);   // 500 + 1000 + 300
+  assert.deepEqual(m.zones.byType.map((x) => [x.type, x.durationS]), [["golf", 3000], ["elliptical", 600]]);
+  assert.equal(merge([]).zones, null);
+  assert.equal(merge([]).weightKg, 0);
+});
+
+test("zoneRows: a row per zone, below zone 1 and the total, for all or one kind of activity", () => {
+  const db = make({
+    garmin: [
+      act("1", "golf", "2026-11-20T09:00:00Z", 1000, [100, 100, 100, 100, 100]),   // 500 below
+      act("2", "elliptical", "2026-11-20T18:00:00Z", 1000, [500, 100, 0, 0, 0]),   // 400 below
+    ],
+  });
+  const z = merge(buildReport(db, "day")).zones;
+  const all = zoneRows(z);
+  assert.deepEqual(all.map((r) => r.name), ["Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5", "Below zone 1", "Total"]);
+  assert.deepEqual(all.map((r) => r.seconds), [600, 200, 100, 100, 100, 900, 2000]);
+  assert.deepEqual(all.map((r) => r.percent), [30, 10, 5, 5, 5, 45, null]);
+  assert.deepEqual(zoneRows(z, "golf").map((r) => r.seconds), [100, 100, 100, 100, 100, 500, 1000]);
+  assert.deepEqual(zoneRows(z, "walking"), []);
+  assert.deepEqual(zoneRows(null), []);
+});
+
+test("firstDay is the earliest day with anything in it", () => {
+  assert.equal(firstDay(MONTH_DB()), "2026-10-30");
+  assert.equal(firstDay(make()), null);
 });

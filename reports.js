@@ -8,6 +8,9 @@
 //   split         by session (legs, arms, abs: the session the set was logged in) and by muscle (superset.js muscleOf)
 //   heart rate    seconds in each zone from the watch (garmin_activity), by the UK day the activity started, plus time below zone 1
 //                 (duration minus the five zone seconds), in total and for each kind of activity
+//
+// The screens look at ONE period at a time (viewReport): the figures for the period and for the smaller periods inside it
+// (a month by week, a week by day) so a chart can show them and a tap can zoom in. shiftKey steps to the next or previous one.
 
 import { convert } from "./gym.js";
 import { muscleOf, muscleLabel } from "./superset.js";
@@ -95,28 +98,49 @@ export function buildReport(db, period) {
     const secs = [1, 2, 3, 4, 5].map((i) => g["zone" + i + "S"]);
     const dur = Number.isFinite(g.durationS) ? g.durationS : 0;
     const z = at(ukDay(g.start)).zone;
-    const b = (z[g.activityType] ??= { name: typeName(g.activityType), durationS: 0, secs: [0, 0, 0, 0, 0], below: 0 });
+    const b = (z[g.activityType] ??= { type: g.activityType, name: typeName(g.activityType), durationS: 0, secs: [0, 0, 0, 0, 0], below: 0 });
     b.durationS += dur;
     secs.forEach((v, i) => { if (Number.isFinite(v)) b.secs[i] += v; });
     if (secs.some(Number.isFinite)) b.below += Math.max(0, dur - secs.reduce((n, v) => n + (Number.isFinite(v) ? v : 0), 0));
   }
 
-  return [...rows.values()].sort((a, b) => (a.key < b.key ? 1 : -1)).map((r) => {
-    const types = Object.values(r.zone).sort((a, b) => b.durationS - a.durationS);
-    return {
-      key: r.key, label: r.label,
-      activities: ACTIVITY_TYPES.filter(([id]) => r.act[id]).map(([id, label]) => [id, label, r.act[id]]),
-      weightKg: r.weightKg, sets: r.sets,
-      bySession: SESSIONS.filter(([id]) => r.ses[id] > 0).map(([id, label]) => [id, label, r.ses[id]]),
-      byMuscle: Object.entries(r.mus).filter(([, kg]) => kg > 0).sort((a, b) => b[1] - a[1]),
-      zones: types.length ? {
-        durationS: types.reduce((n, x) => n + x.durationS, 0),
-        secs: [0, 1, 2, 3, 4].map((i) => types.reduce((n, x) => n + x.secs[i], 0)),
-        below: types.reduce((n, x) => n + x.below, 0),
-        byType: types,
-      } : null,
-    };
-  });
+  return [...rows.values()].sort((a, b) => (a.key < b.key ? 1 : -1)).map((r) => ({ key: r.key, label: r.label, ...shape(r) }));
+}
+
+// The figures of one period from its counts (act, ses, mus: totals by id or label; zone: by kind of activity).
+function shape(r) {
+  const types = Object.values(r.zone).sort((a, b) => b.durationS - a.durationS);
+  return {
+    activities: ACTIVITY_TYPES.filter(([id]) => r.act[id]).map(([id, label]) => [id, label, r.act[id]]),
+    weightKg: r.weightKg, sets: r.sets,
+    bySession: SESSIONS.filter(([id]) => r.ses[id] > 0).map(([id, label]) => [id, label, r.ses[id]]),
+    byMuscle: Object.entries(r.mus).filter(([, kg]) => kg > 0).sort((a, b) => b[1] - a[1]),
+    zones: types.length ? {
+      durationS: types.reduce((n, x) => n + x.durationS, 0),
+      secs: [0, 1, 2, 3, 4].map((i) => types.reduce((n, x) => n + x.secs[i], 0)),
+      below: types.reduce((n, x) => n + x.below, 0),
+      byType: types,
+    } : null,
+  };
+}
+
+// Several rows (days) added up into one period's figures.
+export function merge(rows) {
+  const r = { act: {}, ses: {}, mus: {}, zone: {}, weightKg: 0, sets: 0 };
+  for (const d of rows) {
+    for (const [id, , n] of d.activities) add(r.act, id, n);
+    for (const [id, , kg] of d.bySession) add(r.ses, id, kg);
+    for (const [label, kg] of d.byMuscle) add(r.mus, label, kg);
+    r.weightKg += d.weightKg;
+    r.sets += d.sets;
+    for (const x of d.zones?.byType ?? []) {
+      const b = (r.zone[x.type] ??= { type: x.type, name: x.name, durationS: 0, secs: [0, 0, 0, 0, 0], below: 0 });
+      b.durationS += x.durationS;
+      x.secs.forEach((v, i) => { b.secs[i] += v; });
+      b.below += x.below;
+    }
+  }
+  return shape(r);
 }
 
 // The periods worth offering: day, week and month always; quarter once the data covers more than one month, year once
@@ -130,12 +154,81 @@ export function availablePeriods(db) {
   return list;
 }
 
+// ---------- Looking at one period ----------
+// The smaller periods inside each kind of period (a day has none).
+export const CHILD = { week: "day", month: "week", quarter: "month", year: "month" };
+
+// The first and last day (YYYY-MM-DD) of a period.
+export function periodRange(key, period) {
+  if (period === "day") return [key, key];
+  if (period === "week") return [key, isoDay(utc(key) + 6 * DAY_MS)];
+  const lastOf = (y, m) => isoDay(Date.UTC(y, m, 0));   // m is the month number: day 0 of the next month is the last day of this one
+  if (period === "month") return [key + "-01", lastOf(Number(key.slice(0, 4)), Number(key.slice(5, 7)))];
+  const y = Number(key.slice(0, 4));
+  if (period === "quarter") { const q = Number(key.slice(6)); return [y + "-" + String(q * 3 - 2).padStart(2, "0") + "-01", lastOf(y, q * 3)]; }
+  return [y + "-01-01", y + "-12-31"];
+}
+
+// The key of the period n steps on (negative: back).
+export function shiftKey(key, period, n) {
+  if (period === "day") return isoDay(utc(key) + n * DAY_MS);
+  if (period === "week") return isoDay(utc(key) + 7 * n * DAY_MS);
+  if (period === "year") return String(Number(key) + n);
+  const first = periodRange(key, period)[0];
+  const d = new Date(Date.UTC(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1 + n * (period === "quarter" ? 3 : 1), 1));
+  return periodKey(isoDay(d.getTime()), period);
+}
+
+// Today in the UK, and the first day with anything in it (null for an empty db).
+export const ukToday = () => ukDay(Date.now());
+export function firstDay(db) {
+  const days = buildReport(db, "day");
+  return days.length ? days[days.length - 1].key : null;
+}
+
+// One period and the smaller periods inside it: { key, period, label, range, data, children: [{ key, label, short, data }] }.
+// A week or month that sticks out of the period only counts the days inside it. Empty children are kept so a chart has every slot.
+export function viewReport(db, period, key) {
+  const [from, to] = periodRange(key, period);
+  const days = buildReport(db, "day").filter((d) => d.key >= from && d.key <= to);
+  const child = CHILD[period];
+  const children = [];
+  if (child) {
+    const keys = [];
+    for (let t = utc(from); t <= utc(to); t += DAY_MS) {
+      const k = periodKey(isoDay(t), child);
+      if (keys[keys.length - 1] !== k) keys.push(k);
+    }
+    for (const k of keys) {
+      const start = child === "week" && k < from ? from : k;   // a week that starts before the period is shown from the period's first day
+      const short = child === "day" ? DAYS[new Date(utc(k)).getUTCDay()] : child === "week" ? periodLabel(start, "day").slice(4) : MONTHS[Number(k.slice(5, 7)) - 1];
+      children.push({ key: k, label: periodLabel(k, child), short, data: merge(days.filter((d) => periodKey(d.key, child) === k)) });
+    }
+  }
+  return { key, period, label: periodLabel(key, period), range: [from, to], data: merge(days), children };
+}
+
+// The heart-rate table for one kind of activity ("all" or an activity type): a row per zone with its seconds and share of the time,
+// then below zone 1, then the total. Empty when there is no heart-rate data.
+export function zoneRows(zones, type = "all") {
+  const z = type === "all" ? zones : zones?.byType.find((x) => x.type === type);
+  if (!z || !z.durationS) return [];
+  const pct = (s) => Math.round((s / z.durationS) * 100);
+  return [
+    ...z.secs.map((s, i) => ({ name: "Zone " + (i + 1), zone: i + 1, seconds: s, percent: pct(s) })),
+    { name: "Below zone 1", zone: 0, seconds: z.below, percent: pct(z.below) },
+    { name: "Total", zone: null, seconds: z.durationS, percent: null },
+  ];
+}
+
 // ---------- Text ----------
-const LB_PER_KG = 1 / 0.45359237;
+export const LB_PER_KG = 1 / 0.45359237;
 const num = (n) => Math.round(n).toLocaleString("en-GB");
 // Pounds first and kilos in brackets, as the bests: "12,340 lb (5,597 kg)".
 export const weightText = (kg) => num(kg * LB_PER_KG) + " lb (" + num(kg) + " kg)";
-// "54 min", or "1h 05m" from an hour up.
-export const lengthText = (s) => (s >= 3600 ? Math.floor(s / 3600) + "h " + String(Math.round((s % 3600) / 60)).padStart(2, "0") + "m" : Math.round(s / 60) + " min");
-// Minutes in each zone: "Z1 4 · Z2 12 · Z3 20 · Z4 15 · Z5 3".
-export const zoneText = (secs) => secs.map((s, i) => "Z" + (i + 1) + " " + Math.round(s / 60)).join(" · ");
+// Hours, minutes and seconds: 3930 is "1:05:30" and 330 is "0:05:30".
+export function hms(s) {
+  const t = Math.round(s);
+  const p = (n) => String(n).padStart(2, "0");
+  return Math.floor(t / 3600) + ":" + p(Math.floor((t % 3600) / 60)) + ":" + p(t % 60);
+}

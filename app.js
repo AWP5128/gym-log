@@ -36,7 +36,8 @@ import { runSync, describeSync } from "./syncglue.js";
 import { makeRemote } from "./remote.js";
 import { makeAuth, loadClient } from "./auth.js";
 import { readFile } from "./garminfile.js";
-import { buildReport, availablePeriods, PERIOD_LABEL, weightText, lengthText, zoneText } from "./reports.js";
+import { availablePeriods, PERIOD_LABEL, CHILD, ACTIVITY_TYPES, LB_PER_KG, periodKey, periodRange, shiftKey, ukToday, firstDay, viewReport, zoneRows, hms, weightText } from "./reports.js";
+import { stackChart, legend, rowBars, compact } from "./charts.js";
 import { dedupe, matchActivities, importActivities, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
 import {
   $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, wire, addItems, addChoices, sendFile, formHtml, bindForm, blocks,
@@ -1574,37 +1575,105 @@ async function importFile(ev) {
 let gar = { rows: [], dropped: 0 };
 
 // ---------- Reports ----------
-// Figures per day, week, month (and quarter and year once there is enough data), newest first, worked out by reports.js.
+// Three screens (Activities, Weight, Heart rate) for one period at a time. Arrows step to the next or earlier period, the chips change
+// the kind of period, and tapping a bar zooms into that smaller period (a month by week, a week by day). reports.js does the sums.
+const ACT_COLOR = { legs: "#338ced", arms: "#e76624", abs: "#00a888", cardio: "#d28e05", golf: "#e24d8b", walking: "#0aac23" };
+const ZONE_COLOR = ["#5a5a5a", "#1757ac", "#2370cd", "#338ced", "#6aabf1", "#a5cdf8"];   // below zone 1, then zones 1 to 5 (one blue, darker = easier)
+const SESSION_BARS = [["legs", "Legs"], ["arms", "Arms"], ["abs", "Abs"]];
+const REP_TABS = [["act", "Activities"], ["weight", "Weight"], ["heart", "Heart rate"]];
+let repTab = "act";
 let repPeriod = "week";
-let repShown = 14;   // how many periods are listed; "Show more" adds the same again
-const lines = (list) => list.map(esc).join("<br>");
-function reportCard(r) {
-  const z = r.zones;
-  return box(esc(r.label),
-    (r.activities.length ? "<div>" + lines([r.activities.map(([, label, n]) => label + " " + n).join(" · ")]) + "</div>" : "") +
-    (r.weightKg > 0
-      ? "<div>Total weight: <b>" + esc(weightText(r.weightKg)) + "</b> in " + r.sets + (r.sets === 1 ? " set" : " sets") + "</div>" +
-        muted("<b>By session</b><br>" + lines(r.bySession.map(([, label, kg]) => label + ": " + weightText(kg))), "small") +
-        muted("<b>By muscle</b><br>" + lines(r.byMuscle.map(([label, kg]) => label + ": " + weightText(kg))), "small")
-      : "") +
-    (z
-      ? muted("<b>Heart rate, " + esc(lengthText(z.durationS)) + " watched (minutes in each zone)</b><br>" + lines([zoneText(z.secs) + " · Below Z1 " + Math.round(z.below / 60)]) +
-          "<br>" + lines(z.byType.map((x) => x.name + " " + lengthText(x.durationS) + ": " + zoneText(x.secs))), "small")
-      : ""));
+let repKey = periodKey(ukToday(), "week");
+let repAct = "all";   // the kind of activity the Heart rate screen shows, or "all"
+
+function setRepPeriod(p) {
+  const [from, to] = periodRange(repKey, repPeriod);
+  const today = ukToday();
+  repKey = periodKey(today >= from && today <= to ? today : from, p);
+  repPeriod = p;
+  render();
 }
+const timeTick = (s) => (s >= 3600 ? Math.round(s / 360) / 10 + "h" : Math.round(s / 60) + "m");
+const zoom = (v) => (v.children.length ? muted("Tap a bar to zoom in.", "small") : "");
+
+function actBody(v) {
+  const shown = ACTIVITY_TYPES.filter(([id]) => v.data.activities.some((a) => a[0] === id));
+  const count = (d, id) => d.activities.find((a) => a[0] === id)?.[2] ?? 0;
+  const chart = v.children.length
+    ? stackChart({
+      bars: v.children.map((c) => ({ key: c.key, label: c.short, values: ACTIVITY_TYPES.map(([id]) => count(c.data, id)), text: String(c.data.activities.reduce((n, a) => n + a[2], 0)) })),
+      colors: ACTIVITY_TYPES.map(([id]) => ACT_COLOR[id]), integer: true, name: "Activities per " + CHILD[v.period],
+    }) + legend(shown.map(([id, label]) => [label, ACT_COLOR[id]])) + zoom(v)
+    : "";
+  return chart + (shown.length
+    ? '<div class="sub">Activities</div>' + rowBars(v.data.activities.map(([id, label, n]) => ({ name: label, value: n, text: String(n), color: ACT_COLOR[id] })))
+    : muted("Nothing logged in this period."));
+}
+
+function weightBody(v) {
+  const kgOf = (d, id) => d.bySession.find((x) => x[0] === id)?.[2] ?? 0;
+  if (!(v.data.weightKg > 0)) return muted("No weight logged in this period.");
+  const chart = v.children.length
+    ? stackChart({
+      bars: v.children.map((c) => ({ key: c.key, label: c.short, values: SESSION_BARS.map(([id]) => kgOf(c.data, id) * LB_PER_KG), text: compact(c.data.weightKg * LB_PER_KG) })),
+      colors: SESSION_BARS.map(([id]) => ACT_COLOR[id]), name: "Total weight in pounds per " + CHILD[v.period],
+    }) + legend(SESSION_BARS.map(([id, label]) => [label, ACT_COLOR[id]])) + zoom(v)
+    : "";
+  return '<div class="big">' + esc(weightText(v.data.weightKg)) + "</div>" + muted(v.data.sets + (v.data.sets === 1 ? " set" : " sets") + ", total weight in pounds on the chart", "small") + chart +
+    '<div class="sub">By session</div>' + rowBars(v.data.bySession.map(([id, label, kg]) => ({ name: label, value: kg, text: weightText(kg), color: ACT_COLOR[id] }))) +
+    '<div class="sub">By muscle</div>' + rowBars(v.data.byMuscle.map(([label, kg]) => ({ name: label, value: kg, text: weightText(kg), color: "#8a8f98" })));
+}
+
+function heartBody(v, L) {
+  const z = v.data.zones;
+  if (!z) return muted("No heart-rate data in this period.");
+  if (repAct !== "all" && !z.byType.some((x) => x.type === repAct)) repAct = "all";
+  const rows = zoneRows(z, repAct);
+  const secsOf = (d) => {
+    const r = zoneRows(d.zones, repAct);
+    return r.length ? [r[5].seconds, ...r.slice(0, 5).map((x) => x.seconds)] : [0, 0, 0, 0, 0, 0];
+  };
+  const names = ["Below zone 1", "Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5"];
+  const chart = v.children.length
+    ? stackChart({
+      bars: v.children.map((c) => { const s = secsOf(c.data); return { key: c.key, label: c.short, values: s, text: timeTick(s.reduce((n, x) => n + x, 0)) }; }),
+      colors: ZONE_COLOR, tick: timeTick, name: "Time in each heart-rate zone per " + CHILD[v.period],
+    }) + legend(names.map((n, i) => [n, ZONE_COLOR[i]])) + zoom(v)
+    : "";
+  return L.chips("repAct", [["All", repAct === "all", () => { repAct = "all"; render(); }], ...z.byType.map((x) => [x.name, x.type === repAct, () => { repAct = x.type; render(); }])], "choices", "margin-top:8px") +
+    chart +
+    '<table class="zt"><tr><th></th><th>Time</th><th>Share</th></tr>' +
+    rows.map((r) => '<tr' + (r.zone === null ? ' class="tot"' : "") + "><td>" + (r.zone === null ? "" : '<i style="background:' + ZONE_COLOR[r.zone] + '"></i>') + esc(r.name) + "</td><td>" + hms(r.seconds) + "</td><td>" + (r.percent === null ? "" : r.percent + "%") + "</td></tr>").join("") + "</table>";
+}
+
 function renderReports() {
   const L = blocks();
   const periods = availablePeriods(db);
-  if (!periods.includes(repPeriod)) repPeriod = "week";
-  const rows = buildReport(db, repPeriod);
+  if (!periods.includes(repPeriod)) { repPeriod = "week"; repKey = periodKey(ukToday(), "week"); }
+  const v = viewReport(db, repPeriod, repKey);
+  const first = firstDay(db);
+  const atEnd = repKey >= periodKey(ukToday(), repPeriod);
+  const atStart = !first || repKey <= periodKey(first, repPeriod);
+  const tabs = L.chips("repTabs", REP_TABS.map(([id, label]) => [label, id === repTab, () => { repTab = id; render(); }]));
+  const kinds = L.chips("repPeriods", periods.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => setRepPeriod(p)]), "choices", "margin-top:8px");
   app.innerHTML =
-    backBtn() + "<h2>Reports</h2>" +
-    L.chips("repPeriods", periods.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => { repPeriod = p; repShown = 14; render(); }])) +
-    (rows.length ? rows.slice(0, repShown).map(reportCard).join("") : muted("Nothing logged yet.")) +
-    (rows.length > repShown ? ghostBtn("repMore", "Show more") : "");
+    backBtn() + "<h2>Reports</h2>" + tabs + kinds +
+    '<div class="repnav"><button id="repPrev" aria-label="Earlier"' + (atStart ? " disabled" : "") + '>&lsaquo;</button><b>' + esc(v.label) +
+    '</b><button id="repNext" aria-label="Later"' + (atEnd ? " disabled" : "") + ">&rsaquo;</button></div>" +
+    (repTab === "act" ? actBody(v) : repTab === "weight" ? weightBody(v) : heartBody(v, L));
   L.bind();
-  wire({ back: goBack, repMore: () => { repShown += 14; render(); } });
+  wire({
+    back: goBack,
+    repPrev: () => { repKey = shiftKey(repKey, repPeriod, -1); render(); },
+    repNext: () => { repKey = shiftKey(repKey, repPeriod, 1); render(); },
+  });
+  app.querySelectorAll("[data-key]").forEach((el) => {
+    const open = () => { repKey = el.getAttribute("data-key"); repPeriod = CHILD[repPeriod]; render(); };
+    el.onclick = open;
+    el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") open(); };
+  });
 }
+
 async function chooseGarmin(ev) {
   const file = ev.target.files?.[0];
   ev.target.value = "";
