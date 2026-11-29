@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReport, availablePeriods, periodKey, periodLabel, weightText, hms, merge, periodRange, shiftKey, viewReport, zoneRows, firstDay } from "./reports.js";
+import { buildReport, availablePeriods, periodKey, periodLabel, weightText, hms, merge, periodRange, shiftKey, viewReport, zoneRows, firstDay, filterCount, muscleList } from "./reports.js";
 
 // A small saved db: two gyms, one person. Dates are workout dates; sets belong to a workout exercise.
 const empty = () => ({ tables: { workout: [], workout_type: [], workout_exercise: [], logged_set: [], gym_equipment: [], exercise: [], garmin_activity: [] } });
@@ -320,4 +320,90 @@ test("zoneRows: a row per zone, below zone 1 and the total, for all or one kind 
 test("firstDay is the earliest day with anything in it", () => {
   assert.equal(firstDay(MONTH_DB()), "2026-10-30");
   assert.equal(firstDay(make()), null);
+});
+
+// Filters: two gyms, legs at g1 and arms at g2, plus watch activities (one strength linked to the arms workout, one not linked, golf, an elliptical).
+function filtered() {
+  return make({
+    visits: [
+      { gym: "g1", date: "2026-11-20", type: "legs", exercises: ["leg-press"] },
+      { gym: "g2", date: "2026-11-21", type: "arms", exercises: ["curl"] },
+    ],
+    equipment: [
+      eq("g1", "leg-press", "Leg Press Machine", "kg"),
+      eq("g2", "curl", "Biceps Curl", "kg", { exerciseTypeId: "arms" }),
+    ],
+    sets: [
+      { gym: "g1", we: "p:g1:2026-11-20:legs:leg-press", exerciseId: "leg-press", weight: 100, reps: 10, unit: "kg" },
+      { gym: "g2", we: "p:g2:2026-11-21:arms:curl", exerciseId: "curl", weight: 20, reps: 10, unit: "kg" },
+    ],
+    garmin: [
+      { ...act("1", "strength_training", "2026-11-21T10:00:00Z", 1000, [100, 100, 100, 100, 100]), workoutId: "p:g2:2026-11-21", workoutTypeId: "p:g2:2026-11-21:arms" },
+      act("2", "strength_training", "2026-11-20T10:00:00Z", 2000, [200, 200, 200, 200, 200]),
+      { ...act("3", "golf", "2026-11-22T09:00:00Z", 4000, [400, 400, 400, 400, 400]), workoutId: "p:out:2026-11-22" },
+      act("4", "elliptical", "2026-11-23T09:00:00Z", 600, [60, 60, 60, 60, 60]),
+    ],
+  });
+}
+const total = (rows, f) => rows.reduce((n, r) => n + (r[f] ?? 0), 0);
+const counts = (rows) => rows.flatMap((r) => r.activities).reduce((o, [id, , n]) => ({ ...o, [id]: (o[id] ?? 0) + n }), {});
+
+test("no filter, or an empty one, changes nothing", () => {
+  const db = filtered();
+  assert.deepEqual(buildReport(db, "day", {}), buildReport(db, "day"));
+  assert.deepEqual(buildReport(db, "day", { types: [], muscles: [], gym: "" }), buildReport(db, "day"));
+});
+
+test("type filter: counts, weight by session and watch activities follow the chosen kinds", () => {
+  const db = filtered();
+  const legs = buildReport(db, "day", { types: ["legs"] });
+  assert.deepEqual(counts(legs), { legs: 1 });
+  assert.equal(total(legs, "weightKg"), 1000);
+  assert.equal(total(legs.map((r) => ({ d: r.zones?.durationS })), "d"), 2000);   // only the unlinked strength one (could be legs); the linked one is arms
+  const arms = buildReport(db, "day", { types: ["arms"] });
+  assert.equal(total(arms, "weightKg"), 200);
+  assert.equal(total(arms.map((r) => ({ d: r.zones?.durationS })), "d"), 3000);    // the linked arms one and the unlinked strength one
+  const two = buildReport(db, "day", { types: ["golf", "cardio"] });
+  assert.deepEqual(counts(two), {});
+  assert.equal(total(two.map((r) => ({ d: r.zones?.durationS })), "d"), 4600);     // golf and elliptical
+  assert.equal(total(two, "weightKg"), 0);
+});
+
+test("gym filter: the gym of the workout or set; a watch activity needs a link to a workout there", () => {
+  const db = filtered();
+  const g1 = buildReport(db, "day", { gym: "g1" });
+  assert.deepEqual(counts(g1), { legs: 1 });
+  assert.equal(total(g1, "weightKg"), 1000);
+  assert.equal(total(g1.map((r) => ({ d: r.zones?.durationS })), "d"), 0);          // no watch activity is linked to a g1 workout
+  const g2 = buildReport(db, "day", { gym: "g2" });
+  assert.deepEqual(counts(g2), { arms: 1 });
+  assert.equal(total(g2.map((r) => ({ d: r.zones?.durationS })), "d"), 1000);       // the linked strength one only
+});
+
+test("muscle filter only changes weight figures", () => {
+  const db = filtered();
+  const quads = buildReport(db, "day", { muscles: ["Quads"] });
+  assert.equal(total(quads, "weightKg"), 1000);
+  assert.equal(total(quads, "sets"), 1);
+  assert.deepEqual(counts(quads), counts(buildReport(db, "day")));
+  assert.deepEqual(quads.flatMap((r) => r.byMuscle.map((m) => m[0])), ["Quads"]);
+  assert.equal(total(buildReport(db, "day", { muscles: ["Nothing"] }), "weightKg"), 0);
+});
+
+test("filters combine, and viewReport and the week totals use them", () => {
+  const db = filtered();
+  assert.equal(total(buildReport(db, "day", { types: ["arms"], gym: "g1" }), "weightKg"), 0);
+  const v = viewReport(db, "week", "2026-11-16", { types: ["legs"] });
+  assert.equal(v.data.weightKg, 1000);
+  assert.deepEqual(v.data.activities, [["legs", "Legs", 1]]);
+  assert.equal(v.children.find((c) => c.key === "2026-11-20").data.weightKg, 1000);
+  assert.equal(v.children.find((c) => c.key === "2026-11-21").data.weightKg, 0);
+});
+
+test("filterCount counts groups with something chosen; muscleList is biggest first", () => {
+  assert.equal(filterCount({}), 0);
+  assert.equal(filterCount({ types: [], muscles: [], gym: "" }), 0);
+  assert.equal(filterCount({ types: ["legs", "arms"], gym: "g1" }), 2);
+  assert.equal(filterCount({ types: ["legs"], muscles: ["Quads"], gym: "g1" }), 3);
+  assert.deepEqual(muscleList(filtered()), ["Quads", "Biceps"]);
 });

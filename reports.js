@@ -9,6 +9,12 @@
 //   heart rate    seconds in each zone from the watch (garmin_activity), by the UK day the activity started, plus time below zone 1
 //                 (duration minus the five zone seconds), in total and for each kind of activity
 //
+// Filters (Awp, 28 Nov): { types: [activity types], muscles: [muscle names], gym: gym id }. Nothing chosen in a group means everything.
+//   types    the kind of activity: counts, the session a set was logged in, and a watch activity (golf, walking, cardio kinds; a
+//            strength one by the type of the workout it is linked to, or any of legs, arms and abs when it is not linked)
+//   muscles  weight only (sets of those muscles)
+//   gym      the gym of the workout or set; a watch activity counts when it is linked to a workout at that gym
+//
 // The screens look at ONE period at a time (viewReport): the figures for the period and for the smaller periods inside it
 // (a month by week, a week by day) so a chart can show them and a tap can zoom in. shiftKey steps to the next or previous one.
 
@@ -53,15 +59,23 @@ export function periodLabel(key, period) {
   return key;
 }
 
+// The kinds a watch activity can be counted as: golf and walking as they are, machines as cardio, strength as the type of the workout
+// it is linked to (or any of legs, arms, abs when it is not linked), anything else as none.
+const GARMIN_KIND = { golf: ["golf"], walking: ["walking"], elliptical: ["cardio"], indoor_cycling: ["cardio"], indoor_rowing: ["cardio"] };
+const kindsOf = (g, linked) => (linked ? [linked] : g.activityType === "strength_training" ? ["legs", "arms", "abs"] : GARMIN_KIND[g.activityType] ?? []);
+
 const add = (obj, k, n) => { obj[k] = (obj[k] ?? 0) + n; };
 
 // One entry for every period that has anything in it, newest first:
 // { key, label, activities: [[id, label, count]], weightKg, sets, bySession: [[id, label, kg]], byMuscle: [[label, kg]],
 //   zones: null | { durationS, secs: [z1..z5], below, byType: [{ name, durationS, secs, below }] } }
-export function buildReport(db, period) {
+export function buildReport(db, period, filter = {}) {
   const t = db.tables;
+  const typeOk = (kinds) => !filter.types?.length || kinds.some((k) => filter.types.includes(k));
+  const gymOk = (gym) => !filter.gym || gym === filter.gym;
   const workoutDate = new Map(t.workout.map((w) => [w.id, w.date]));
-  const wtype = new Map(t.workout_type.map((r) => [r.id, { type: r.exerciseTypeId, date: workoutDate.get(r.workoutId) }]));
+  const workoutGym = new Map(t.workout.map((w) => [w.id, w.gymId]));
+  const wtype = new Map(t.workout_type.map((r) => [r.id, { type: r.exerciseTypeId, date: workoutDate.get(r.workoutId), gym: workoutGym.get(r.workoutId) }]));
   const wexercise = new Map(t.workout_exercise.map((r) => [r.id, wtype.get(r.workoutTypeId)]));
   const equipment = new Map();
   for (const r of t.gym_equipment) if (r.exerciseId !== null && r.exerciseId !== undefined) equipment.set(r.gymId + "\u0000" + r.exerciseId, r);
@@ -76,7 +90,7 @@ export function buildReport(db, period) {
 
   const seen = new Set();
   for (const wt of wtype.values()) {
-    if (!wt.date || !wt.type || seen.has(wt.date + "|" + wt.type)) continue;
+    if (!wt.date || !wt.type || !typeOk([wt.type]) || !gymOk(wt.gym) || seen.has(wt.date + "|" + wt.type)) continue;
     seen.add(wt.date + "|" + wt.type);
     add(at(wt.date).act, wt.type, 1);
   }
@@ -85,16 +99,22 @@ export function buildReport(db, period) {
     if (s.manual || !Number.isFinite(s.weight) || !Number.isFinite(s.reps)) continue;
     const link = wexercise.get(s.workoutExerciseId);
     const eq = equipment.get(s.gymId + "\u0000" + s.exerciseId);
+    const session = link?.type ?? eq?.exerciseTypeId ?? "other";
+    const muscle = muscleLabel(muscleOf({ id: s.exerciseId, name: eq?.name ?? names.get(s.exerciseId), muscle: eq?.muscle })) || "Other";
+    if (!typeOk([session]) || !gymOk(s.gymId) || (filter.muscles?.length && !filter.muscles.includes(muscle))) continue;
     const kg = convert(s.weight, s.unit ?? eq?.unit ?? "kg", "kg") * s.reps;
     const r = at(link?.date ?? localDay(s.time));
     r.weightKg += kg;
     r.sets += 1;
-    add(r.ses, link?.type ?? eq?.exerciseTypeId ?? "other", kg);
-    add(r.mus, muscleLabel(muscleOf({ id: s.exerciseId, name: eq?.name ?? names.get(s.exerciseId), muscle: eq?.muscle })) || "Other", kg);
+    add(r.ses, session, kg);
+    add(r.mus, muscle, kg);
   }
 
   for (const g of t.garmin_activity) {
     if (!g.start) continue;
+    const link = wtype.get(g.workoutTypeId) ?? wexercise.get(g.workoutExerciseId);
+    if (!typeOk(kindsOf(g, link?.type ?? null))) continue;
+    if (filter.gym && (workoutGym.get(g.workoutId) ?? link?.gym) !== filter.gym) continue;
     const secs = [1, 2, 3, 4, 5].map((i) => g["zone" + i + "S"]);
     const dur = Number.isFinite(g.durationS) ? g.durationS : 0;
     const z = at(ukDay(g.start)).zone;
@@ -188,9 +208,9 @@ export function firstDay(db) {
 
 // One period and the smaller periods inside it: { key, period, label, range, data, children: [{ key, label, short, data }] }.
 // A week or month that sticks out of the period only counts the days inside it. Empty children are kept so a chart has every slot.
-export function viewReport(db, period, key) {
+export function viewReport(db, period, key, filter = {}) {
   const [from, to] = periodRange(key, period);
-  const days = buildReport(db, "day").filter((d) => d.key >= from && d.key <= to);
+  const days = buildReport(db, "day", filter).filter((d) => d.key >= from && d.key <= to);
   const child = CHILD[period];
   const children = [];
   if (child) {
@@ -207,6 +227,10 @@ export function viewReport(db, period, key) {
   }
   return { key, period, label: periodLabel(key, period), range: [from, to], data: merge(days), children };
 }
+
+// How many groups of a filter have something chosen (for the Filter button), and the muscles there is data for, biggest first.
+export const filterCount = (f) => (f.types?.length ? 1 : 0) + (f.muscles?.length ? 1 : 0) + (f.gym ? 1 : 0);
+export const muscleList = (db) => merge(buildReport(db, "year")).byMuscle.map(([label]) => label);
 
 // The heart-rate table for one kind of activity ("all" or an activity type): a row per zone with its seconds and share of the time,
 // then below zone 1, then the total. Empty when there is no heart-rate data.
