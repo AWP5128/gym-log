@@ -45,8 +45,8 @@ export function stackChart({ bars, colors, tick = compact, integer = false, tap 
   const y = (v) => base - (v / max) * plotH;
   let svg = '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" role="img" aria-label="' + esc(name) + '" style="display:block">';
   for (const t of ticks) {
-    svg += '<line x1="' + left + '" x2="' + (W - right) + '" y1="' + y(t) + '" y2="' + y(t) + '" stroke="#2c2c2c" stroke-width="1"/>' +
-      '<text x="' + (left - 6) + '" y="' + (y(t) + 3.5) + '" text-anchor="end" font-size="10" fill="#9a9a9a">' + esc(tick(t)) + "</text>";
+    svg += '<line x1="' + left + '" x2="' + (W - right) + '" y1="' + y(t) + '" y2="' + y(t) + '" style="stroke:var(--line)" stroke-width="1"/>' +
+      '<text x="' + (left - 6) + '" y="' + (y(t) + 3.5) + '" text-anchor="end" font-size="10" style="fill:var(--sub)">' + esc(tick(t)) + "</text>";
   }
   bars.forEach((b, i) => {
     const x = Math.round(left + slot * i + (slot - bw) / 2);
@@ -63,12 +63,12 @@ export function stackChart({ bars, colors, tick = compact, integer = false, tap 
       const last = n === filled.length - 1;
       g += last ? '<path d="' + roundTop(x, yy, bw, drawH, 4) + '" fill="' + colors[s] + '"/>' : '<rect x="' + x + '" y="' + yy + '" width="' + bw + '" height="' + drawH + '" fill="' + colors[s] + '"/>';
     });
-    if (showValues && total > 0) g += '<text x="' + (x + bw / 2) + '" y="' + (y(total) - 5) + '" text-anchor="middle" font-size="10" fill="#cfcfcf">' + esc(b.text) + "</text>";
-    g += '<text x="' + (x + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="10" fill="#9a9a9a">' + esc(b.label) + "</text>";
+    if (showValues && total > 0) g += '<text x="' + (x + bw / 2) + '" y="' + (y(total) - 5) + '" text-anchor="middle" font-size="10" style="fill:var(--ink)">' + esc(b.text) + "</text>";
+    g += '<text x="' + (x + bw / 2) + '" y="' + (H - 6) + '" text-anchor="middle" font-size="10" style="fill:var(--sub)">' + esc(b.label) + "</text>";
     if (tap) g += '<rect x="' + Math.round(left + slot * i) + '" y="0" width="' + Math.ceil(slot) + '" height="' + H + '" fill="transparent"/>';
     svg += g + "</g>";
   });
-  return svg + '<line x1="' + left + '" x2="' + (W - right) + '" y1="' + base + '" y2="' + base + '" stroke="#444" stroke-width="1"/></svg>';
+  return svg + '<line x1="' + left + '" x2="' + (W - right) + '" y1="' + base + '" y2="' + base + '" style="stroke:var(--sub)" stroke-width="1"/></svg>';
 }
 
 // Colour keys for two or more series: [[name, colour]].

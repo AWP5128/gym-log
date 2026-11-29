@@ -98,7 +98,7 @@ export function blocks() {
       todo.push(() => rows.forEach((r, i) => r.actions.forEach(([, onclick], n) => { $(id + "_" + i + "_" + n).onclick = onclick; })));
       return rows.map((r, i) =>
         '<div class="cardhead" style="margin-top:10px"><div>' + esc(r.title) +
-        '<small style="display:block;color:#aaa;font-size:0.9rem">' + r.sub + "</small></div>" +
+        '<small style="display:block;color:var(--sub);font-size:0.9rem">' + r.sub + "</small></div>" +
         '<span style="white-space:nowrap">' + r.actions.map(([label], n) => '<button class="chip" id="' + id + "_" + i + "_" + n + '">' + label + "</button>").join(" ") + "</span></div>"
       ).join("");
     },

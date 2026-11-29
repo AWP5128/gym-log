@@ -24,6 +24,7 @@ test("the storage names never change", () => {
     beforeRestore: "gymlog.beforeRestore",
     sync: "gymlog.sync",
     unreadable: "gymlog.unreadable",
+    theme: "gymlog.theme",
   });
 });
 

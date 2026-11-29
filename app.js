@@ -155,6 +155,9 @@ const gymName = (id) => gymNameOf(db, id);
 
 // The selected session. Whatever is selected is remembered and is what Quick start uses.
 let session = { type: "legs", mode: "heavy", ...load(KEY.session, {}) };
+const THEMES = [["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]];   // Auto follows the phone
+const savedTheme = load(KEY.theme, "auto");
+let theme = THEMES.some(([id]) => id === savedTheme) ? savedTheme : "auto";
 if (!sessionTypes.some((t) => t.id === session.type)) session.type = "legs";
 if (session.mode !== "volume") session.mode = "heavy";
 
@@ -317,6 +320,7 @@ function renderStart() {
     (t.weights ? "<label>Day type</label>" + L.chips("modes", [["heavy", "Heavy"], ["volume", "Volume"]].map(([mode, label]) => [label, session.mode === mode, () => choose({ mode })])) : "") +
     '<button class="secondary" id="setupBtn">Set up ' + esc(sessionLabel(session)) + "</button>" +
     '<button class="secondary" id="reportsBtn">Reports</button>' +
+    "<label>Theme</label>" + L.chips("themes", THEMES.map(([id, label]) => [label, id === theme, () => { theme = id; save(KEY.theme, id); document.documentElement.dataset.theme = id; render(); }])) +
     '<button class="link" id="gymsBtn" style="display:block;margin:12px auto 0;opacity:0.6">Gyms</button>' +
     '<button class="faintlink" id="backupBtn">Backup &amp; restore' + (age.stale ? " (last backup: " + age.text + ")" : "") + "</button>";
 
@@ -439,23 +443,34 @@ const extraSelectHtml = (id, e, chosen) =>
 // (one line when they are the same), free weights show the best ever only. All logged sets count, from every gym.
 const bestsFor = (e) => personalBests(sets.filter((s) => !isLimbSet(s)), e, curGym(), manualPb(myConfig(e.id)));
 
-function bestsHtml(e) {
+// The personal bests line under the notes (free weights show the best ever only; a time exercise has none).
+function bestsText(e) {
   if (e.kind === "time") return "";
   const b = bestsFor(e);
-  const row = (label, best) => "<div>" + label + ' <b style="color:#eee">' + esc(describeBest(best, e.unit)) + "</b></div>";
+  const item = (label, best) => label + " <b>" + esc(describeBest(best, e.unit)) + "</b>";
   const same = b.gym && b.ever && b.gym.weight === b.ever.weight && b.gym.reps === b.ever.reps;
-  const lines = b.ever === null ? "<div>No personal best yet</div>"
-    : !hasGymBest(e) ? row("Best ever", b.ever)
-    : same ? row("Best here and ever", b.ever)
-    : row("Best here", b.gym) + row("Best ever", b.ever);
-  return '<div class="muted small" style="margin-top:8px">' + lines + "</div>";
+  return b.ever === null ? "No personal best yet"
+    : !hasGymBest(e) ? item("Best ever", b.ever)
+    : same ? item("Best here and ever", b.ever)
+    : item("Best here", b.gym) + " &middot; " + item("ever", b.ever);
 }
 
 // Shown under the Log set button after a set that broke a best. p.pb is "ever", "gym" or nothing.
 const newBestHtml = (p) => p.pb
-  ? '<div class="finished" style="margin-top:8px">&#9733; ' + (p.pb === "ever" ? "New best ever" : "New best here") + "</div>"
+  ? '<div class="star">&#9733; ' + (p.pb === "ever" ? "New best ever" : "New best here") + "</div>"
   : "";
 
+// The slim header of a machine: Back (or Remove, in a superset), the name, Single limb when the exercise offers it, the machine's clock.
+function panelHead(p, i, limbBox) {
+  const e = p.ex;
+  const single = panels.length === 1;
+  return '<div class="head' + (single ? " top" : "") + '"><div class="headrow">' +
+    (single ? '<button class="back" id="back" aria-label="Back">&lsaquo;</button>' : '<button class="back" id="remove' + i + '" aria-label="Remove">&times;</button>') +
+    "<h1>" + esc(e.name) + "</h1>" + limbBox +
+    '<span class="tm clock" data-t="m:' + esc(e.id) + '">' + formatTime(machineElapsed(workout, e.id, Date.now())) + "</span></div></div>";
+}
+
+// The logging screen: the sets so far (Undo and Finish beside them), then the weight and reps, then notes and bests.
 function panelHtml(p, i) {
   if (isCardio(p.ex)) return cardioPanelHtml(p, i);
   const e = p.ex;
@@ -468,43 +483,50 @@ function panelHtml(p, i) {
   const progress = complete
     ? "All " + totalSets + " sets done"
     : "Set " + (today.length + 1) + " of " + totalSets + (hasWarmup && today.length === 0 ? " (warm-up)" : "");
+  const finished = isDoneToday(done, e.id);
   const withExtras = hasExtras(e);
-  const shown = withExtras ? p.pin : p.weight;     // the stack weight, or the whole weight when there is no stack
-  const weightSel = selectHtml("weightSel" + i, optionsHtml(weightOptions(e, shown), shown, (w) => w + " " + e.unit));
-  const notes = cfg.notes ? '<div class="note">' + esc(cfg.notes).replace(/\n/g, "<br>") + "</div>" : "";
-  // Finish appears once there is a set to save. It turns green when all target sets are done.
-  const finishHtml = isDoneToday(done, e.id)
-    ? '<div class="finished">&#10003; Finished for today</div><button class="outline" id="reopen' + i + '">Reopen exercise</button>'
-    : today.length > 0
-      ? '<button class="' + (complete ? "primary" : "secondary") + '" id="finish' + i + '" style="margin-top:12px">Finish exercise</button>'
-      : "";
-  const setsText = today.length === 0
-    ? "No sets yet"
-    : today.map((s) => setText(s, e.unit)).join(" &middot; ");
-  const stepper = (id, label, n) => '<button id="' + id + 'Minus' + i + '">-</button><span class="val">' + n + " <small>" + label + "</small></span>" + '<button id="' + id + 'Plus' + i + '">+</button>';
   const limbOn = canSingle(e) && p.single;
-  const repsHtml = limbOn ? stepper("lft", "left", p.left) : stepper("r", "reps", p.reps);
-  const limbRow = canSingle(e)
-    ? '<div class="choices" id="limbSw' + i + '"></div>' : "";
-  const rightRow = limbOn ? '<div class="wr"><span class="total">Total <b>' + (p.left + p.right) + " reps</b></span>" + stepper("rgt", "right", p.right) + "</div>" : "";
-  // Machines with extras: a stack list and an extra list, then the total beside the reps.
-  // Other exercises: one weight list and an "Other weight" box.
+  const shown = withExtras ? p.pin : p.weight;     // the stack weight, or the whole weight when there is no stack
+  const notes = cfg.notes ? '<div class="note">' + esc(cfg.notes).replace(/\n/g, "<br>") + "</div>" : "";
+
+  const rows = today.map((s, n) => '<div class="set' + (n === today.length - 1 ? " last" : "") + '"><span class="n">' +
+    (hasWarmup && n === 0 ? "Warm-up" : "Set " + (hasWarmup ? n : n + 1)) + '</span><span class="ok">&#10003;</span><span class="w">' + esc(setText(s, e.unit)) + "</span></div>").join("");
+  const acts = today.length === 0 ? "" :
+    '<button class="mini" id="undo' + i + '">&#8630; Undo</button>' +
+    (finished ? "" : '<button class="mini fin' + (complete ? " go" : "") + '" id="finish' + i + '">Finish</button>');
+  const todayCard = '<div class="card"><div class="todayhead"><span class="cap">Today' +
+    (today.length > 3 ? '<span class="earlier">&uarr; ' + (today.length - 3) + " earlier</span>" : "") + '</span><div class="acts">' + acts + "</div></div>" +
+    (today.length === 0 ? '<div class="muted small" style="margin-top:6px">No sets yet</div>' : '<div class="sets" id="sets' + i + '">' + rows + "</div>") + "</div>";
+
+  // A weight shown as a big number; the select over it opens the phone's own picker.
+  const tile = (cap, value, select, wide) => '<div class="tile' + (wide ? " wide" : "") + '"><span class="cap">' + cap + '</span><span class="val">' + value +
+    '</span><span class="chev">&#9662;</span>' + select + "</div>";
+  const unitSmall = "<small>" + e.unit + "</small>";
+  const weightSel = selectHtml("weightSel" + i, optionsHtml(weightOptions(e, shown), shown, (w) => w + " " + e.unit));
+  // Machines with extras: a stack tile and an extra tile, with the total below. Other exercises: one weight tile and an "Other weight" box.
   const weightHtml = withExtras
-    ? '<div class="pe"><div><span class="cap">' + weightCaption(e) + "</span>" + weightSel + "</div>" +
-      '<div><span class="cap">Extra</span>' + extraSelectHtml("extraSel" + i, e, p.extra) + "</div></div>" +
-      '<div class="wr"><span class="total">Total <b>' + p.weight + " " + e.unit + "</b></span>" + repsHtml + "</div>"
-    : '<div class="wr">' + weightSel + repsHtml + "</div>" +
+    ? '<div class="tiles">' + tile(weightCaption(e), shown + unitSmall, weightSel) +
+      tile("Extra", p.extra ? "+" + p.extra + unitSmall : "None", extraSelectHtml("extraSel" + i, e, p.extra)) + "</div>" +
+      '<div class="total"><span class="cap">Total</span><b>' + p.weight + " <small>" + e.unit + "</small></b></div>"
+    : '<div class="tiles">' + tile(weightCaption(e), shown + unitSmall, weightSel, true) + "</div>" +
       "<details><summary>Other weight (" + e.unit + ")</summary>" +
       '<div class="other"><input id="otherW' + i + '" type="number" inputmode="decimal" step="any" placeholder="e.g. 12.5"><button id="otherBtn' + i + '">Set</button></div></details>';
-
-  return '<div class="card"><div class="cardhead"><strong>' + esc(e.name) + "</strong>" +
-    '<span class="tm cardtime" data-t="m:' + esc(e.id) + '">' + formatTime(machineElapsed(workout, e.id, Date.now())) + "</span>" +
-    (panels.length > 1 ? '<button class="link" id="remove' + i + '">Remove</button>' : "") + "</div>" +
-    notes + bestsHtml(e) + limbRow + weightHtml + rightRow +
-    '<div class="logrow"><span class="progress">' + progress + '</span><button class="' + (complete ? "outline" : "primary") + '" id="logBtn' + i + '">Log set</button></div>' +
-    newBestHtml(p) +
-    '<div class="muted small">' + setsText + (today.length > 0 ? ' <button class="link" id="undo' + i + '">Undo last set</button>' : "") + "</div>" +
-    finishHtml + "</div>";
+  const step = (id, n, label) => '<div class="reps"><div class="num"><b>' + n + "</b><small>" + label + '</small></div><div class="btns"><button class="step" id="' + id + "Minus" + i + '">&minus;</button><button class="step" id="' + id + "Plus" + i + '">+</button></div></div>';
+  const repsHtml = limbOn
+    ? '<div class="lr">' + step("lft", p.left, "left") + step("rgt", p.right, "right") + '</div><div class="lrtotal">Total ' + (p.left + p.right) + " reps</div>"
+    : '<div class="reps"><button class="step" id="rMinus' + i + '">&minus;</button><div class="num"><b>' + p.reps + "</b><small>reps</small></div>" + '<button class="step" id="rPlus' + i + '">+</button></div>';
+  const dots = Array.from({ length: totalSets }, (_, n) => '<i class="' + (n < today.length ? "done" : n === today.length ? "now" : "") + '"></i>').join("");
+  const selection = finished
+    ? '<div class="finished">&#10003; Finished for today</div><button class="outline" id="reopen' + i + '">Reopen exercise</button>'
+    : '<div class="card"><div class="steps">' + dots + '</div><div class="steplabel">' + (complete ? "" : "<i></i>") + progress + "</div>" +
+      weightHtml + repsHtml +
+      '<button class="log' + (complete ? " full" : "") + '" id="logBtn' + i + '">Log set</button>' + newBestHtml(p) + "</div>";
+  const best = bestsText(e);
+  const bests = best || panels.length === 1
+    ? '<div class="bests"><span class="what">' + best + "</span>" + (panels.length === 1 ? '<button class="mini" id="superset">+ Superset</button>' : "") + "</div>"
+    : "";
+  const limbBox = canSingle(e) ? '<label class="chk"><input type="checkbox" id="limbChk' + i + '"' + (p.single ? " checked" : "") + ">Single limb</label>" : "";
+  return panelHead(p, i, limbBox) + todayCard + selection + notes + bests;
 }
 
 function setDone(next) {
@@ -538,9 +560,10 @@ function bindPanel(p, i) {
       render();
     };
   }
-  if ($("limbSw" + i)) {
-    addChoices("limbSw" + i, [["Both limbs", !p.single, () => { p.single = false; p.pb = null; resetPanel(p); render(); }], ["Single limb", p.single === true, () => { p.single = true; p.pb = null; resetPanel(p); render(); }]]);
+  if ($("limbChk" + i)) {
+    $("limbChk" + i).onchange = (ev) => { p.single = ev.target.checked; p.pb = null; resetPanel(p); render(); };
   }
+  if ($("sets" + i)) $("sets" + i).scrollTop = $("sets" + i).scrollHeight;   // the newest sets in view
   wire({
     lftMinus: () => { p.left = Math.max(0, p.left - 1); render(); },
     lftPlus: () => { p.left += 1; render(); },
@@ -604,7 +627,7 @@ function cardioPanelHtml(p, i) {
   const showWatts = e.watts !== false;
   const lines = bestLines(cardioBests(sets, e.id, curGym()), showWatts);
   const bests = '<div class="muted small" style="margin-top:8px">' +
-    (lines.length > 0 ? lines.map(([label, text]) => "<div>" + esc(label) + ' <b style="color:#eee">' + esc(text) + "</b></div>").join("") : "<div>No personal best yet</div>") + "</div>";
+    (lines.length > 0 ? lines.map(([label, text]) => "<div>" + esc(label) + " <b>" + esc(text) + "</b></div>").join("") : "<div>No personal best yet</div>") + "</div>";
   const notes = cfg.notes ? '<div class="note">' + esc(cfg.notes).replace(/\n/g, "<br>") + "</div>" : "";
   const logged = today.length > 0;
   const startVal = p.startText ?? clockText(new Date(machineStart(workout, e.id) ?? Date.now()));
@@ -625,9 +648,7 @@ function cardioPanelHtml(p, i) {
   const buttons = stopped
     ? '<div class="logrow"><button class="link" id="restart' + i + '">Restart</button><button class="' + (ready ? "primary" : "outline") + '" id="finishCardio' + i + '">Finish</button></div>'
     : '<div class="logrow"><span class="progress">Add distance and watts after Stop</span><button class="primary" id="stop' + i + '">Stop</button></div>';
-  return '<div class="card"><div class="cardhead"><strong>' + esc(e.name) + "</strong>" +
-    '<span class="tm cardtime" data-t="m:' + esc(e.id) + '">' + formatTime(machineElapsed(workout, e.id, Date.now())) + "</span>" +
-    (panels.length > 1 ? '<button class="link" id="remove' + i + '">Remove</button>' : "") + "</div>" +
+  return panelHead(p, i, "") + '<div class="card">' +
     notes + bests +
     (logged
       ? '<div class="muted small" style="margin-top:10px">Logged today: ' + esc(describeEntry(today[today.length - 1], e.unit)) +
@@ -691,11 +712,8 @@ function bindCardioPanel(p, i) {
 }
 
 function renderExercise() {
-  const single = panels.length === 1;
-  app.innerHTML =
-    '<div class="topbar">' + ghostBtn("back", "&larr; " + (single ? "Pick another machine" : "Back to list")) +
-    (single && !isCardio(panels[0].ex) ? ghostBtn("superset", "+ Superset") : "") + "</div>" +
-    panels.map(panelHtml).join("");
+  // One machine: its header has the Back button. A superset: Back to list on top, each machine's header has Remove.
+  app.innerHTML = (panels.length === 1 ? "" : '<div class="topbar">' + ghostBtn("back", "&larr; Back to list") + "</div>") + panels.map(panelHtml).join("");
   wire({ back: goBack, superset: () => { pickMore = false; pickOther = false; rememberPair = false; pickAll = false; go("pick"); } });
   panels.forEach(bindPanel);
 }
