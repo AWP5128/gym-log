@@ -94,7 +94,7 @@
     .progress { text-align: center; color: var(--sub); margin-top: 16px; }
     .topbar { display: flex; gap: 8px; }
     .topbar button { margin-top: 0; width: auto; flex: 1; }
-    .topbar #back { flex: 2; }
+    .topbar #back { flex: 2; padding: 8px 12px; }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin-top: 10px; box-shadow: var(--shadow); }
     .cardhead { display: flex; justify-content: space-between; align-items: center; }
     .cardhead strong { font-size: 1.2rem; }
@@ -132,6 +132,32 @@
     button.mini { width: auto; margin: 0; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--blue); background: transparent; color: var(--blue-ink); font-size: 0.9rem; font-weight: 700; }
     button.mini.fin { border-color: var(--green); color: var(--green); }
     button.mini.fin.go { background: var(--go); border-color: var(--go); color: #fff; }
+    .sets.sup { max-height: 118px; }
+    .set.sm { margin-top: 5px; padding: 6px 10px; }
+    .set.sm .n { width: 48px; }
+    .set .tag { flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 7px; border-radius: 8px; background: var(--blue-soft); color: var(--blue-ink); font-size: 0.72rem; font-weight: 700; }
+    .set.last .tag { background: var(--card); }
+    .cp { padding: 10px; }
+    .cp .ch { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .cp .ch b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1rem; }
+    .cp .ch span { flex: 1; text-align: right; white-space: nowrap; color: var(--sub); font-size: 0.82rem; }
+    .cp .ch button.mini { flex: none; padding: 4px 10px; }
+    .cp .steps { margin-bottom: 6px; }
+    .cp .cplimb { margin-bottom: 6px; }
+    .cp .chk { display: inline-flex; padding: 4px 8px; background: var(--tile); color: var(--ink); border: 1px solid var(--line); font-size: 0.8rem; }
+    .cp .tile { padding: 6px 10px 8px; }
+    .cp .tile .val { margin-top: 1px; font-size: 1.45rem; }
+    .cp .tile .chev { top: 8px; }
+    .cp .row2 { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+    .cp .row2 .reps { flex: 1; margin: 0; gap: 6px; }
+    .cp .row2 .num b { font-size: 1.6rem; }
+    .cp .row2 .num small { display: none; }
+    .cp button.step { width: 46px; height: 46px; font-size: 1.5rem; }
+    .cp button.log { width: auto; margin: 0; padding: 13px 6px; font-size: 1.05rem; }
+    .cp .row2 button.log { flex: 1; }
+    .cp .lr + .lrtotal + button.log { width: 100%; margin-top: 8px; }
+    .cinfo { margin-top: 8px; }
+    .cinfo summary { color: var(--sub); font-size: 0.85rem; }
     .sets { max-height: 142px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 2px; }
     .set { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--tile); }
     .set.last { background: var(--blue-soft); border-color: transparent; }

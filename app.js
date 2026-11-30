@@ -460,6 +460,33 @@ const newBestHtml = (p) => p.pb
   ? '<div class="star">&#9733; ' + (p.pb === "ever" ? "New best ever" : "New best here") + "</div>"
   : "";
 
+// Two or more exercises on the page (a superset): compact cards, with one shared Today list above them.
+const shortName = (e) => e.name.replace(/ machine$/i, "");
+// Today's sets of every strength exercise on the page, oldest first, each with the panel it belongs to.
+function mergedToday() {
+  return panels.filter((p) => !isCardio(p.ex)).flatMap((p) => {
+    const warm = cfgFor(p.ex)["start" + modeKey()] !== null;
+    return todaysSets(gymSets(), p.ex.id).map((s, n) => ({ s, p, label: warm && n === 0 ? "Warm-up" : "Set " + (warm ? n : n + 1) }));
+  }).sort((a, b) => (a.s.time < b.s.time ? -1 : a.s.time > b.s.time ? 1 : 0));
+}
+function todayAllHtml() {
+  const rows = mergedToday();
+  const list = rows.map((r, n) => '<div class="set sm' + (n === rows.length - 1 ? " last" : "") + '"><span class="tag">' + esc(shortName(r.p.ex)) + '</span><span class="n">' + r.label +
+    '</span><span class="ok">&#10003;</span><span class="w">' + esc(setText(r.s, r.p.ex.unit)) + "</span></div>").join("");
+  return '<div class="card"><div class="todayhead"><span class="cap">Today' + (rows.length > 3 ? '<span class="earlier">&uarr; ' + (rows.length - 3) + " earlier</span>" : "") + "</span>" +
+    (rows.length ? '<div class="acts"><button class="mini" id="undoAll">&#8630; Undo</button></div>' : "") + "</div>" +
+    (rows.length ? '<div class="sets sup" id="setsAll">' + list + "</div>" : '<div class="muted small" style="margin-top:6px">No sets yet</div>') + "</div>";
+}
+// Undo the newest set of any exercise on the page.
+function undoAll() {
+  const last = mergedToday().pop();
+  if (!last) return;
+  last.p.pb = null;
+  saveSets(removeLastSet(sets, last.p.ex.id, curGym()));
+  resetPanel(last.p);
+  render();
+}
+
 // The slim header of a machine: Back (or Remove, in a superset), the name, Single limb when the exercise offers it, the machine's clock.
 function panelHead(p, i, limbBox) {
   const e = p.ex;
@@ -484,6 +511,7 @@ function panelHtml(p, i) {
     ? "All " + totalSets + " sets done"
     : "Set " + (today.length + 1) + " of " + totalSets + (hasWarmup && today.length === 0 ? " (warm-up)" : "");
   const finished = isDoneToday(done, e.id);
+  const compact = panels.length > 1;
   const withExtras = hasExtras(e);
   const limbOn = canSingle(e) && p.single;
   const shown = withExtras ? p.pin : p.weight;     // the stack weight, or the whole weight when there is no stack
@@ -507,7 +535,7 @@ function panelHtml(p, i) {
   const weightHtml = withExtras
     ? '<div class="tiles">' + tile(weightCaption(e), shown + unitSmall, weightSel) +
       tile("Extra", p.extra ? "+" + p.extra + unitSmall : "None", extraSelectHtml("extraSel" + i, e, p.extra)) + "</div>" +
-      '<div class="total"><span class="cap">Total</span><b>' + p.weight + " <small>" + e.unit + "</small></b></div>"
+      (compact ? "" : '<div class="total"><span class="cap">Total</span><b>' + p.weight + " <small>" + e.unit + "</small></b></div>")
     : '<div class="tiles">' + tile(weightCaption(e), shown + unitSmall, weightSel, true) + "</div>" +
       "<details><summary>Other weight (" + e.unit + ")</summary>" +
       '<div class="other"><input id="otherW' + i + '" type="number" inputmode="decimal" step="any" placeholder="e.g. 12.5"><button id="otherBtn' + i + '">Set</button></div></details>';
@@ -516,16 +544,27 @@ function panelHtml(p, i) {
     ? '<div class="lr">' + step("lft", p.left, "left") + step("rgt", p.right, "right") + '</div><div class="lrtotal">Total ' + (p.left + p.right) + " reps</div>"
     : '<div class="reps"><button class="step" id="rMinus' + i + '">&minus;</button><div class="num"><b>' + p.reps + "</b><small>reps</small></div>" + '<button class="step" id="rPlus' + i + '">+</button></div>';
   const dots = Array.from({ length: totalSets }, (_, n) => '<i class="' + (n < today.length ? "done" : n === today.length ? "now" : "") + '"></i>').join("");
+  const limbBox = canSingle(e) ? '<label class="chk"><input type="checkbox" id="limbChk' + i + '"' + (p.single ? " checked" : "") + ">Single limb</label>" : "";
+  const best = bestsText(e);
+  if (compact) {
+    // A superset: this exercise's name, its own Finish, the set it is on and the weight, then the tiles and one row of reps and Log set.
+    const logBtn = '<button class="log' + (complete ? " full" : "") + '" id="logBtn' + i + '">Log set</button>';
+    const info = cfg.notes || best ? '<details class="cinfo"><summary>' + (cfg.notes && best ? "Notes and best" : cfg.notes ? "Notes" : "Best") + "</summary>" + notes + (best ? '<div class="bests"><span class="what">' + best + "</span></div>" : "") + "</details>" : "";
+    return '<div class="card cp"><div class="ch"><b>' + esc(shortName(e)) + "</b>" +
+      (finished ? "" : '<button class="mini fin' + (complete ? " go" : "") + '" id="finish' + i + '">Finish</button>') +
+      "<span>" + progress.replace(" (warm-up)", "") + " &middot; " + p.weight + " " + e.unit + '</span><button class="mini" id="remove' + i + '" aria-label="Remove">&times;</button></div>' +
+      (finished ? '<div class="finished">&#10003; Finished for today</div><button class="outline" id="reopen' + i + '">Reopen exercise</button>'
+        : '<div class="steps">' + dots + "</div>" + (limbBox ? '<div class="cplimb">' + limbBox + "</div>" : "") + weightHtml +
+          (limbOn ? repsHtml + logBtn : '<div class="row2">' + repsHtml + logBtn + "</div>") + newBestHtml(p)) + info + "</div>";
+  }
   const selection = finished
     ? '<div class="finished">&#10003; Finished for today</div><button class="outline" id="reopen' + i + '">Reopen exercise</button>'
     : '<div class="card"><div class="steps">' + dots + '</div><div class="steplabel">' + (complete ? "" : "<i></i>") + progress + "</div>" +
       weightHtml + repsHtml +
       '<button class="log' + (complete ? " full" : "") + '" id="logBtn' + i + '">Log set</button>' + newBestHtml(p) + "</div>";
-  const best = bestsText(e);
   const bests = best || panels.length === 1
     ? '<div class="bests"><span class="what">' + best + "</span>" + (panels.length === 1 ? '<button class="mini" id="superset">+ Superset</button>' : "") + "</div>"
     : "";
-  const limbBox = canSingle(e) ? '<label class="chk"><input type="checkbox" id="limbChk' + i + '"' + (p.single ? " checked" : "") + ">Single limb</label>" : "";
   return panelHead(p, i, limbBox) + todayCard + selection + notes + bests;
 }
 
@@ -713,8 +752,9 @@ function bindCardioPanel(p, i) {
 
 function renderExercise() {
   // One machine: its header has the Back button. A superset: Back to list on top, each machine's header has Remove.
-  app.innerHTML = (panels.length === 1 ? "" : '<div class="topbar">' + ghostBtn("back", "&larr; Back to list") + "</div>") + panels.map(panelHtml).join("");
-  wire({ back: goBack, superset: () => { pickMore = false; pickOther = false; rememberPair = false; pickAll = false; go("pick"); } });
+  app.innerHTML = (panels.length === 1 ? "" : '<div class="topbar">' + ghostBtn("back", "&larr; Back to list") + "</div>" + todayAllHtml()) + panels.map(panelHtml).join("");
+  if ($("setsAll")) $("setsAll").scrollTop = $("setsAll").scrollHeight;   // the newest sets in view
+  wire({ back: goBack, undoAll, superset: () => { pickMore = false; pickOther = false; rememberPair = false; pickAll = false; go("pick"); } });
   panels.forEach(bindPanel);
 }
 
