@@ -168,7 +168,7 @@
     .steps i { flex: 1; height: 6px; border-radius: 3px; background: var(--line); }
     .steps i.done { background: var(--green); }
     .steps i.now { height: 8px; margin: -1px 0; background: var(--now); }
-    .steplabel { margin-bottom: 8px; font-weight: 700; font-size: 0.95rem; }
+    .steplabel { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-weight: 700; font-size: 0.95rem; }
     .steplabel i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; background: var(--now); }
     .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .tile { position: relative; padding: 10px 12px 12px; background: var(--tile); border: 1px solid var(--line); border-radius: 14px; }

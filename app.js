@@ -497,7 +497,7 @@ function panelHead(p, i, limbBox) {
     '<span class="tm clock" data-t="m:' + esc(e.id) + '">' + formatTime(machineElapsed(workout, e.id, Date.now())) + "</span></div></div>";
 }
 
-// The logging screen: the sets so far (Undo and Finish beside them), then the weight and reps, then notes and bests.
+// The logging screen: the sets so far (Undo beside them), then the weight and reps, then notes and bests.
 function panelHtml(p, i) {
   if (isCardio(p.ex)) return cardioPanelHtml(p, i);
   const e = p.ex;
@@ -520,8 +520,7 @@ function panelHtml(p, i) {
   const rows = today.map((s, n) => '<div class="set' + (n === today.length - 1 ? " last" : "") + '"><span class="n">' +
     (hasWarmup && n === 0 ? "Warm-up" : "Set " + (hasWarmup ? n : n + 1)) + '</span><span class="ok">&#10003;</span><span class="w">' + esc(setText(s, e.unit)) + "</span></div>").join("");
   const acts = today.length === 0 ? "" :
-    '<button class="mini" id="undo' + i + '">&#8630; Undo</button>' +
-    (finished ? "" : '<button class="mini fin' + (complete ? " go" : "") + '" id="finish' + i + '">Finish</button>');
+    '<button class="mini" id="undo' + i + '">&#8630; Undo</button>';
   const todayCard = '<div class="card"><div class="todayhead"><span class="cap">Today' +
     (today.length > 3 ? '<span class="earlier">&uarr; ' + (today.length - 3) + " earlier</span>" : "") + '</span><div class="acts">' + acts + "</div></div>" +
     (today.length === 0 ? '<div class="muted small" style="margin-top:6px">No sets yet</div>' : '<div class="sets" id="sets' + i + '">' + rows + "</div>") + "</div>";
@@ -559,7 +558,7 @@ function panelHtml(p, i) {
   }
   const selection = finished
     ? '<div class="finished">&#10003; Finished for today</div><button class="outline" id="reopen' + i + '">Reopen exercise</button>'
-    : '<div class="card"><div class="steps">' + dots + '</div><div class="steplabel">' + (complete ? "" : "<i></i>") + progress + "</div>" +
+    : '<div class="card"><div class="steps">' + dots + '</div><div class="steplabel"><button class="mini fin' + (complete ? " go" : "") + '" id="finish' + i + '">Finish</button><span>' + (complete ? "" : "<i></i>") + progress + "</span></div>" +
       weightHtml + repsHtml +
       '<button class="log' + (complete ? " full" : "") + '" id="logBtn' + i + '">Log set</button>' + newBestHtml(p) + "</div>";
   const bests = best || panels.length === 1
