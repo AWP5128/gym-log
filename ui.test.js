@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn,
+  esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, icon, TABS, tabsHtml,
 } from "./ui.js";
 
 test("esc makes text safe for a page and copes with empty values", () => {
@@ -45,4 +45,13 @@ test("buttons carry their id, text and optional style", () => {
   assert.equal(ghostBtn("x", "Go", "margin-top:0"), '<button class="ghost" id="x" style="margin-top:0">Go</button>');
   assert.equal(backBtn(), '<button class="ghost" id="back" style="margin-top:0">&larr; Back</button>');
   assert.equal(backBtn("Back without saving"), '<button class="ghost" id="back" style="margin-top:0">&larr; Back without saving</button>');
+});
+test("the bottom tabs: five of them, the open one marked, every icon drawn", () => {
+  assert.deepEqual(TABS.map((t) => t[0]), ["home", "train", "activities", "progress", "settings"]);
+  const html = tabsHtml("progress");
+  assert.equal((html.match(/<button/g) || []).length, 5);
+  assert.equal((html.match(/class="on"/g) || []).length, 1);
+  assert.ok(html.includes('data-tab="progress" class="on"'));
+  for (const [, , ic] of TABS) assert.match(icon(ic), /<svg class="ic" viewBox="0 0 24 24"><path d="M[^"]+"\/><\/svg>/);
+  assert.equal((tabsHtml("none").match(/class="on"/g) || []).length, 0);
 });

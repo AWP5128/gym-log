@@ -40,7 +40,7 @@ import { availablePeriods, PERIOD_LABEL, CHILD, ACTIVITY_TYPES, LB_PER_KG, perio
 import { stackChart, legend, rowBars, compact } from "./charts.js";
 import { dedupe, matchActivities, importActivities, garminStatus, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
 import {
-  $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, wire, addItems, addChoices, sendFile, formHtml, bindForm, blocks,
+  $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, wire, addItems, addChoices, sendFile, formHtml, bindForm, blocks, tabsHtml, icon,
 } from "./ui.js";
 
 // ---------- Saved data ----------
@@ -162,7 +162,7 @@ if (!sessionTypes.some((t) => t.id === session.type)) session.type = "legs";
 if (session.mode !== "volume") session.mode = "heavy";
 
 // ---------- What is on screen ----------
-let screen = "start";
+let screen = "home";
 let showMore = false;      // show less common exercises on the list
 let listKind = null;       // the kind of exercise shown on the list (machines, dumbbells...); null means the gym's default
 let showDone = false;      // is the "done today" list open on the exercise list?
@@ -263,17 +263,28 @@ document.addEventListener("visibilitychange", tick);
 // Where each screen's Back button (and the phone's back gesture) goes.
 const BACK = {
   list: "start", setup: "start", edit: "setup", exercise: "list", pick: "exercise",
-  backup: "start", garmin: "backup", reports: "start", report: "reports", gyms: "start", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
+  backup: "settings", garmin: "backup", reports: "home", report: "reports", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
 };
 const SCREENS = {
   start: renderStart, list: renderList, exercise: renderExercise, pick: renderPick, setup: renderSetup,
+  home: renderHome, activities: renderActivities, settings: renderSettings,
   edit: renderEdit, backup: renderBackup, garmin: renderGarmin, reports: renderReports, report: renderReport,
   gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet,
 };
 
+// The screens that show the bottom tabs, and where each tab goes.
+const TAB_OF = { home: "home", start: "train", activities: "activities", reports: "progress", report: "progress", settings: "settings" };
+const TAB_GO_SCREENS = { home: 1, start: 1, activities: 1, reports: 1, settings: 1 };
+const TAB_GO = { home: "home", train: "start", activities: "activities", progress: "reports", settings: "settings" };
+
 function render() {
   syncTimers();
   SCREENS[screen]();
+  const tab = TAB_OF[screen];
+  document.body.classList.toggle("hastabs", !!tab);
+  if (!tab) return;
+  app.insertAdjacentHTML("beforeend", tabsHtml(tab));
+  document.querySelectorAll("#tabs button").forEach((b) => { b.onclick = () => { if (screen !== TAB_GO[b.dataset.tab]) go(TAB_GO[b.dataset.tab]); }; });
 }
 
 function go(name) {
@@ -293,7 +304,7 @@ function armBack() {
   if (!history.state || !history.state.armed) history.pushState({ armed: true }, "");
 }
 window.addEventListener("popstate", () => {
-  if (screen !== "start") goBack();   // on the start screen, back leaves the app as usual
+  if (!(screen in TAB_GO_SCREENS)) goBack();   // on a tab screen, back leaves the app as usual
 });
 
 // The exercises to show now (the common ones until "Show less common" is tapped) and that button.
@@ -320,7 +331,6 @@ function renderStart() {
     (t.weights ? "<label>Day type</label>" + L.chips("modes", [["heavy", "Heavy"], ["volume", "Volume"]].map(([mode, label]) => [label, session.mode === mode, () => choose({ mode })])) : "") +
     '<button class="secondary" id="setupBtn">Set up ' + esc(sessionLabel(session)) + "</button>" +
     '<button class="secondary" id="reportsBtn">Reports</button>' +
-    "<label>Theme</label>" + L.chips("themes", THEMES.map(([id, label]) => [label, id === theme, () => { theme = id; save(KEY.theme, id); document.documentElement.dataset.theme = id; render(); }])) +
     '<button class="link" id="gymsBtn" style="display:block;margin:12px auto 0;opacity:0.6">Gyms</button>' +
     '<button class="faintlink" id="backupBtn">Backup &amp; restore' + (age.stale ? " (last backup: " + age.text + ")" : "") + "</button>";
 
@@ -333,6 +343,46 @@ function renderStart() {
     backupBtn: () => go("backup"),
   });
   $("gymSel").onchange = (ev) => { listKind = null; chooseGym(ev.target.value); render(); };
+}
+
+// ---------- Home, Activities and Settings (the bottom tabs) ----------
+const headTop = (title, extra = "") => '<div class="head top"><div class="headrow"><h1>' + esc(title) + "</h1>" + extra + "</div></div>";
+
+function renderHome() {
+  const tiles = [["Training", "dumb", "start"], ["Progress", "chart", "reports"], ["Activities", "act", "activities"], ["Goals", "target", null], ["Set up", "gear", "setup"], ["Coming soon", "plus", null]];
+  const gymBox = '<div class="gymsel">' + selectHtml("gymSel", optionsHtml(gyms().map((g) => g.id), curGym(), (id) => esc(gymName(id)))) + "</div>";
+  app.innerHTML =
+    headTop("Gym Log", gymBox) +
+    (isRunning(workout)
+      ? '<div class="resume"><div class="t">Workout running<small>' + esc(sessionLabel(session)) + '</small></div><span class="tm" data-t="workout">' + formatTime(workoutElapsed(workout, Date.now())) + '</span><button id="resume">Resume</button></div>'
+      : "") +
+    '<div class="sec">Your fitness</div><div class="nav">' +
+    tiles.map(([label, ic, to], i) => '<button id="nav' + i + '"' + (to ? "" : ' class="ph"') + ">" + icon(ic) + "<span>" + label + "</span>" + (label === "Goals" ? '<span class="soon">SOON</span>' : "") + "</button>").join("") + "</div>";
+  tiles.forEach(([, , to], i) => { if (to) $("nav" + i).onclick = () => go(to); });
+  wire({ resume: () => { showMore = false; listKind = null; go("list"); } });
+  $("gymSel").onchange = (ev) => { listKind = null; chooseGym(ev.target.value); render(); };
+}
+
+function renderActivities() {
+  app.innerHTML = headTop("Activities") + muted("Coming soon: golf, walks and cardio together, from the app and your Garmin.");
+}
+
+function setTheme(id) { theme = id; save(KEY.theme, id); document.documentElement.dataset.theme = id; render(); }
+
+function renderSettings() {
+  const age = backupAge(load(KEY.lastBackup, null));
+  const L = blocks();
+  app.innerHTML =
+    headTop("Settings") +
+    '<div class="sec">Gym</div>' +
+    L.items("setGyms", [["Gyms<small>In use: " + esc(gymName(curGym())) + "</small>", () => go("gyms")]]) +
+    '<div class="sec">Personal</div>' +
+    L.items("setSetup", [["Set up exercises<small>" + esc(sessionLabel(session)) + "</small>", () => go("setup")]]) +
+    '<div class="sec">Appearance</div>' +
+    L.chips("themes", THEMES.map(([id, label]) => [label, id === theme, () => setTheme(id)])) +
+    '<div class="sec">Data</div>' +
+    L.items("setData", [["Backup &amp; restore<small>Last backup: " + esc(age.text) + ". Also holds Garmin import and your account.</small>", () => go("backup")]]);
+  L.bind();
 }
 
 // ---------- Exercise list ----------
@@ -1746,10 +1796,9 @@ function renderReports() {
     heart: () => (v.data.zones ? hms(v.data.zones.durationS) + " with heart rate" : "No heart-rate data"),
   };
   const L = blocks();
-  app.innerHTML = backBtn() + "<h2>Reports</h2>" +
+  app.innerHTML = headTop("Progress") +
     L.items("repList", REPORTS.map(([id, label]) => ["<b>" + label + "</b><small>This week: " + esc(sum[id]()) + "</small>", () => { repTab = id; repOpen = false; go("report"); }]));
   L.bind();
-  wire({ back: goBack });
 }
 
 // ---------- One report ----------
@@ -1764,7 +1813,7 @@ function renderReport() {
   const atStart = !first || repKey <= periodKey(first, repPeriod);
   const kinds = L.chips("repPeriods", periods.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => setRepPeriod(p)]), "choices", "margin-top:8px");
   app.innerHTML =
-    backBtn("Reports") + "<h2>" + title + "</h2>" + kinds +
+    backBtn("Progress") + "<h2>" + title + "</h2>" + kinds +
     '<div class="repnav"><button id="repPrev" aria-label="Earlier"' + (atStart ? " disabled" : "") + '>&lsaquo;</button><b>' + esc(v.label) +
     '</b><button id="repNext" aria-label="Later"' + (atEnd ? " disabled" : "") + ">&rsaquo;</button></div>" +
     filterBlock(L, groups) +

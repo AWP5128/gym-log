@@ -201,6 +201,28 @@
     .bests .what { flex: 1; }
     .bests b { color: var(--ink); font-size: 0.9rem; }
     .bests button.mini { flex: none; }
+
+    /* Bottom tabs, and the Home and Settings screens. */
+    body.hastabs { padding-bottom: 88px; }
+    .ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    .tabs { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; box-sizing: border-box; display: flex; padding: 4px 8px calc(8px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); z-index: 10; }
+    .tabs button { flex: 1; margin: 0; padding: 6px 2px; border: 0; border-radius: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 0.75rem; color: var(--sub); }
+    .tabs button.on { color: var(--blue-ink); font-weight: 700; }
+    .gymsel { position: relative; flex: 1; min-width: 0; }
+    .gymsel select { appearance: none; -webkit-appearance: none; width: 100%; padding: 7px 28px 7px 12px; border: 0; border-radius: 11px; background: rgba(255, 255, 255, 0.12); color: var(--head-ink); font-size: 1rem; font-weight: 600; }
+    .gymsel::after { content: "\25BE"; position: absolute; right: 11px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--head-ink); }
+    .sec { margin: 16px 2px 6px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sub); }
+    .nav { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .nav button { display: flex; align-items: center; gap: 10px; margin: 0; padding: 16px 12px; text-align: left; font-size: 1.1rem; font-weight: 700; border-radius: 14px; box-shadow: var(--shadow); }
+    .nav button .ic { color: var(--blue-ink); }
+    .nav button.ph { border-style: dashed; box-shadow: none; background: transparent; color: var(--sub); font-weight: 600; }
+    .nav button.ph .ic { color: var(--sub); }
+    .nav .soon { margin-left: auto; padding: 2px 5px; border-radius: 6px; background: var(--tile); color: var(--sub); font-size: 0.65rem; font-weight: 700; }
+    .resume { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 14px; background: var(--blue-soft); color: var(--blue-ink); }
+    .resume .t { flex: 1; font-weight: 700; font-size: 0.95rem; }
+    .resume .t small { display: block; color: var(--sub); font-weight: 400; font-size: 0.8rem; }
+    .resume .tm { color: var(--ink); font-size: 1.3rem; font-weight: 700; }
+    .resume button { margin: 0; padding: 8px 12px; border: 0; border-radius: 10px; background: var(--go); color: #fff; font-size: 0.95rem; font-weight: 700; }
   </style>
 </head>
 <body>
