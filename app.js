@@ -165,7 +165,7 @@ if (session.mode !== "volume") session.mode = "heavy";
 let screen = "home";
 let showMore = false;      // show less common exercises on the list
 let listKind = null;       // the kind of exercise shown on the list (machines, dumbbells...); null means the gym's default
-let showDone = false;      // is the "done today" list open on the exercise list?
+let showDone = true;       // is the "completed" list open on the Training screen?
 let pickMore = false;      // show less common exercises when picking a superset partner
 let pickOther = false;     // show the other sessions' exercises when picking a superset partner
 let rememberPair = false;  // save the next pair picked from another session
@@ -223,7 +223,7 @@ function syncTimers() {
 // After End workout it stays visible on the exercise list only.
 function timeBar() {
   if (!workout) return "";
-  if (!isRunning(workout) && screen !== "list") return "";
+  if (!isRunning(workout)) return "";
   return '<div class="timebar"><span>' + (isRunning(workout) ? "Workout" : "Workout finished") + "</span>" +
     '<span class="tm" data-t="workout">' + formatTime(workoutElapsed(workout, Date.now())) + "</span></div>";
 }
@@ -262,11 +262,11 @@ document.addEventListener("visibilitychange", tick);
 // ---------- Moving between screens ----------
 // Where each screen's Back button (and the phone's back gesture) goes.
 const BACK = {
-  list: "start", setup: "start", edit: "setup", exercise: "list", pick: "exercise",
+  setup: "start", edit: "setup", exercise: "start", pick: "exercise",
   backup: "settings", garmin: "backup", reports: "home", report: "reports", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
 };
 const SCREENS = {
-  start: renderStart, list: renderList, exercise: renderExercise, pick: renderPick, setup: renderSetup,
+  start: renderStart, exercise: renderExercise, pick: renderPick, setup: renderSetup,
   home: renderHome, activities: renderActivities, settings: renderSettings,
   edit: renderEdit, backup: renderBackup, garmin: renderGarmin, reports: renderReports, report: renderReport,
   gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet,
@@ -282,6 +282,7 @@ function render() {
   SCREENS[screen]();
   const tab = TAB_OF[screen];
   document.body.classList.toggle("hastabs", !!tab);
+  document.body.classList.toggle("ontrain", screen === "start");
   if (!tab) return;
   app.insertAdjacentHTML("beforeend", tabsHtml(tab));
   document.querySelectorAll("#tabs button").forEach((b) => { b.onclick = () => { if (screen !== TAB_GO[b.dataset.tab]) go(TAB_GO[b.dataset.tab]); }; });
@@ -315,38 +316,8 @@ function commonSplit(list, expanded, id, small = false) {
 }
 
 // ---------- Start screen ----------
-function renderStart() {
-  const t = typeInfo(session.type);
-  const age = backupAge(load(KEY.lastBackup, null));
-  // Choosing a session or day type updates Quick start and is remembered straight away.
-  const choose = (change) => { Object.assign(session, change); listKind = null; save(KEY.session, session); render(); };
-  const L = blocks();
-  app.innerHTML =
-    "<h1>Gym Log</h1>" + timeBar() +
-    "<label>Gym</label>" +
-    selectHtml("gymSel", optionsHtml(gyms().map((g) => g.id), curGym(), (id) => esc(gymName(id))), "field") +
-    '<button class="primary" id="quick">Quick start: ' + esc(sessionLabel(session)) + "</button>" +
-    "<label>Session</label>" +
-    L.chips("types", sessionTypes.map((st) => [st.label, st.id === session.type, () => choose({ type: st.id })])) +
-    (t.weights ? "<label>Day type</label>" + L.chips("modes", [["heavy", "Heavy"], ["volume", "Volume"]].map(([mode, label]) => [label, session.mode === mode, () => choose({ mode })])) : "") +
-    '<button class="secondary" id="setupBtn">Set up ' + esc(sessionLabel(session)) + "</button>" +
-    '<button class="secondary" id="reportsBtn">Reports</button>' +
-    '<button class="link" id="gymsBtn" style="display:block;margin:12px auto 0;opacity:0.6">Gyms</button>' +
-    '<button class="faintlink" id="backupBtn">Backup &amp; restore' + (age.stale ? " (last backup: " + age.text + ")" : "") + "</button>";
-
-  L.bind();
-  wire({
-    quick: () => { showMore = false; listKind = null; go("list"); },
-    setupBtn: () => go("setup"),
-    reportsBtn: () => go("reports"),
-    gymsBtn: () => go("gyms"),
-    backupBtn: () => go("backup"),
-  });
-  $("gymSel").onchange = (ev) => { listKind = null; chooseGym(ev.target.value); render(); };
-}
-
 // ---------- Home, Activities and Settings (the bottom tabs) ----------
-const headTop = (title, extra = "") => '<div class="head top"><div class="headrow"><h1>' + esc(title) + "</h1>" + extra + "</div></div>";
+const headTop = (title, extra = "") => '<div class="head top"><div class="headrow">' + (title ? "<h1>" + esc(title) + "</h1>" : "") + extra + "</div></div>";
 
 function renderHome() {
   const tiles = [["Training", "dumb", "start"], ["Progress", "chart", "reports"], ["Activities", "act", "activities"], ["Goals", "target", null], ["Set up", "gear", "setup"], ["Coming soon", "plus", null]];
@@ -359,7 +330,7 @@ function renderHome() {
     '<div class="sec">Your fitness</div><div class="nav">' +
     tiles.map(([label, ic, to], i) => '<button id="nav' + i + '"' + (to ? "" : ' class="ph"') + ">" + icon(ic) + "<span>" + label + "</span>" + (label === "Goals" ? '<span class="soon">SOON</span>' : "") + "</button>").join("") + "</div>";
   tiles.forEach(([, , to], i) => { if (to) $("nav" + i).onclick = () => go(to); });
-  wire({ resume: () => { showMore = false; listKind = null; go("list"); } });
+  wire({ resume: () => { showMore = false; listKind = null; go("start"); } });
   $("gymSel").onchange = (ev) => { listKind = null; chooseGym(ev.target.value); render(); };
 }
 
@@ -385,8 +356,11 @@ function renderSettings() {
   L.bind();
 }
 
-// ---------- Exercise list ----------
-function renderList() {
+// ---------- Training: choose the session, then the exercises ----------
+function renderStart() {
+  const t = typeInfo(session.type);
+  // Choosing a session or day type changes the list and is remembered straight away.
+  const choose = (change) => { Object.assign(session, change); listKind = null; showMore = false; save(KEY.session, session); render(); };
   const all = sessionPool().filter(inLists).map(personal);   // this session's exercises, plus pull-ups on a legs or arms day
   const finished = all.filter((e) => isDoneToday(done, e.id));
   const open = all.filter((e) => !isDoneToday(done, e.id));
@@ -404,25 +378,29 @@ function renderList() {
   else if (shown.length === 0 && finished.length > 0) message = open.length === 0 ? "All done for today. Nice work." : "All the main exercises are done.";
 
   const L = blocks();
-  app.innerHTML =
-    timeBar() + ghostBtn("change", esc(sessionLabel(session)) + " &#9662; change", "margin-top:0") +
+  const gymBox = '<div class="gymsel">' + selectHtml("gymSel", optionsHtml(gyms().map((g) => g.id), curGym(), (id) => esc(gymName(id)))) + "</div>";
+  const clock = isRunning(workout)
+    ? '<span class="clock"><span data-t="workout">' + formatTime(workoutElapsed(workout, Date.now())) + '</span><button id="endWorkout">End</button></span>'
+    : "";
+  app.innerHTML = '<div class="train">' +
+    headTop("", gymBox + clock + '<button class="chipbtn" id="setupBtn" aria-label="Set up ' + esc(sessionLabel(session)) + '">' + icon("gear") + "</button>") +
+    L.chips("types", sessionTypes.map((st) => [st.label, st.id === session.type, () => choose({ type: st.id })]), "choices", "margin-top:10px") +
+    (t.weights ? L.chips("modes", [["volume", "Volume"], ["heavy", "Heavy"]].map(([mode, label]) => [label, session.mode === mode, () => choose({ mode })]), "choices", "margin-top:8px") : "") +
+    '<div class="area avail"><div class="sechead"><span class="sec">Available exercises</span><span class="left">' + shown.length + " left</span></div>" +
     (present.length > 1
-      ? L.chips("kinds", present.map((k) => [LIST_KINDS.find((x) => x.id === k).label + " " + openCounts[k], k === kind, () => { listKind = k; showMore = false; render(); }]), "choices sm fit", "margin-top:12px")
+      ? L.chips("kinds", present.map((k) => [LIST_KINDS.find((x) => x.id === k).label + " " + openCounts[k], k === kind, () => { listKind = k; showMore = false; render(); }]), "choices sm fit", "margin-top:8px")
       : "") +
-    L.items("list", shown.map((e) => [esc(e.name), () => openExercise(e)])) +
-    (message ? muted(message) : "") +
-    toggle +
-    (finished.length > 0 ? ghostBtn("doneToggle", (showDone ? "Hide" : "Show") + " done today (" + finished.length + ")") : "") +
-    L.items("doneList", !showDone ? [] : finished.map((e) => {
+    '<div class="scroll">' + L.items("list", shown.map((e) => [esc(e.name), () => openExercise(e)])) + (message ? muted(message) : "") + toggle + "</div></div>" +
+    '<div class="area done"><button class="sechead" id="doneToggle" style="border-top:1px solid var(--line)"><span class="sec">Completed exercises<span class="tag">' + finished.length + '</span></span><span class="chev">' + (showDone ? "&#9662;" : "&#9656;") + "</span></button>" +
+    '<div class="scroll">' + L.items("doneList", !showDone ? [] : finished.map((e) => {
       const n = todaysSets(gymSets(), e.id).length;
       const what = isCardio(e) ? (n === 1 ? " session" : " sessions") : n === 1 ? " set" : " sets";
-      return ["&#10003; " + esc(e.name) + "<small>" + n + what + " &middot; tap to view or reopen</small>", () => openExercise(e)];
-    })) +
-    (isRunning(workout) ? '<button class="secondary" id="endWorkout">End workout</button>' : "");
+      return ["<span>&#10003; " + esc(e.name) + "</span><small>" + n + what + " &rsaquo;</small>", () => openExercise(e)];
+    })) + "</div></div></div>";
 
   L.bind();
   wire({
-    change: () => go("start"),
+    setupBtn: () => go("setup"),
     more: () => { showMore = !showMore; render(); },
     doneToggle: () => { showDone = !showDone; render(); },
     endWorkout: () => {
@@ -432,6 +410,7 @@ function renderList() {
       render();
     },
   });
+  $("gymSel").onchange = (ev) => { listKind = null; chooseGym(ev.target.value); render(); };
 }
 
 // ---------- Exercise screen ----------
@@ -625,6 +604,7 @@ function setDone(next) {
 function bindPanel(p, i) {
   if (isCardio(p.ex)) return bindCardioPanel(p, i);
   const e = p.ex;
+  const $ = (id) => document.getElementById(id) ?? {};   // a finished exercise has no weight or reps boxes, only Reopen
   // After the logged sets change: save them, work out the next defaults and redraw.
   const setsChanged = (next) => { saveSets(next); resetPanel(p); render(); };
 
@@ -673,9 +653,8 @@ function bindPanel(p, i) {
     // off the list. If it was one of a superset, the other exercise stays on the page.
     finish: () => {
       setDone(markDone(done, e.id));
-      showDone = false;
       panels.splice(i, 1);
-      go(panels.length === 0 ? "list" : "exercise");
+      go(panels.length === 0 ? "start" : "exercise");
     },
     reopen: () => { setDone(unmarkDone(done, e.id)); render(); },
     // Take this exercise off the page without finishing it. Its sets are kept.
