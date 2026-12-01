@@ -83,3 +83,5 @@ export function cleanWorkout(raw, now = Date.now()) {
   );
   return { start: raw.start, end: isNum(raw.end) ? raw.end : null, machines };
 }
+// True when at least one set was logged since the workout started (a set has an ISO time). An empty workout is discarded on End.
+export const workoutHasSets = (workout, sets) => !!workout && sets.some((s) => Date.parse(s.time) >= workout.start);

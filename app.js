@@ -8,7 +8,7 @@ import {
   isDoneToday, markDone, unmarkDone, personalBests, hasGymBest, describeBest, weightCaption, newBestLevel, idsWithHistory,
 } from "./log.js";
 import {
-  formatTime, startWorkout, isRunning, workoutElapsed, machineElapsed, machineStart, isStopped, stopMachine, restartMachine,
+  formatTime, workoutHasSets, startWorkout, isRunning, workoutElapsed, machineElapsed, machineStart, isStopped, stopMachine, restartMachine,
   runMachines, endWorkout, cleanWorkout,
 } from "./timer.js";
 import { hasExtras, extraOptions, totalWeight, splitForFrom } from "./extras.js";
@@ -25,7 +25,7 @@ import {
   migrateLegacy, supportsWarmup,
   exportMachines, importMachines, addGym, neverIds, setNever, useIds, useOf, setUse, isSingle, setSingle, setDefaults, setPersonal,
 } from "./store.js";
-import { overview, kmText, miText, activityList, ACTIVITY_KINDS } from "./overview.js";
+import { overview, kmText, miText, activityList, ACTIVITY_KINDS, OVERVIEW_PERIODS, PERIOD_WORDS } from "./overview.js";
 import { makeBackup, backupFileName, parseBackup, fileKind, dataSummary, describeData, backupAge } from "./backup.js";
 import { MUSCLES, muscleOf, muscleLabel, partnerGroups, pairedPartners, getPairs, setPairs, addPair, removePair, pairedWith, isSuitable, setSuitable, hasPair, pairCandidates } from "./superset.js";
 import { KEY, load, loadList, save, removeOldKeys } from "./storage.js";
@@ -158,6 +158,8 @@ const gymName = (id) => gymNameOf(db, id);
 let session = { type: "legs", mode: "heavy", ...load(KEY.session, {}) };
 const THEMES = [["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]];   // Auto follows the phone
 const savedTheme = load(KEY.theme, "auto");
+const savedPeriod = load(KEY.period, "month");
+let overviewPeriod = OVERVIEW_PERIODS.some(([id]) => id === savedPeriod) ? savedPeriod : "month";   // week, month or year on Home
 let theme = THEMES.some(([id]) => id === savedTheme) ? savedTheme : "auto";
 if (!sessionTypes.some((t) => t.id === session.type)) session.type = "legs";
 if (session.mode !== "volume") session.mode = "heavy";
@@ -321,9 +323,11 @@ function commonSplit(list, expanded, id, small = false) {
 const headTop = (title, extra = "") => '<div class="head top"><div class="headrow">' + (title ? "<h1>" + esc(title) + "</h1>" : "") + extra + "</div></div>";
 
 function renderHome() {
+  const L = blocks();
   const tiles = [["Training", "dumb", "start"], ["Progress", "chart", "reports"], ["Activities", "act", "activities"], ["Goals", "target", null], ["Set up", "gear", "setup"], ["Coming soon", "plus", null]];
   const gymBox = '<div class="gymsel">' + selectHtml("gymSel", optionsHtml(gyms().map((g) => g.id), curGym(), (id) => esc(gymName(id)))) + "</div>";
-  const o = overview(db);
+  const o = overview(db, overviewPeriod);
+  const when = PERIOD_WORDS[overviewPeriod];
   app.innerHTML =
     headTop("Gym Log", gymBox) +
     (isRunning(workout)
@@ -331,12 +335,13 @@ function renderHome() {
       : "") +
     '<div class="sec">Your fitness</div><div class="nav">' +
     tiles.map(([label, ic, to], i) => '<button id="nav' + i + '"' + (to ? "" : ' class="ph"') + ">" + icon(ic) + "<span>" + label + "</span>" + (label === "Goals" ? '<span class="soon">SOON</span>' : "") + "</button>").join("") + "</div>" +
-    '<div class="sec">Overview</div><div class="stats">' +
-    [["Strength", icon("dumb"), String(o.strength), "sessions this week"], ["Walking", icon("act"), kmText(o.walkKm), miText(o.walkKm) + " this month"],
-      ["Activities", icon("chart"), String(o.activities), "this week"], ["Personal bests", icon("trophy"), String(o.bests), "this month"]]
+    '<div class="sec">Overview</div>' + L.chips("period", OVERVIEW_PERIODS.map(([id, label]) => [label, id === overviewPeriod, () => { overviewPeriod = id; save(KEY.period, id); render(); }]), "choices sm fit") + '<div class="stats">' +
+    [["Strength", icon("dumb"), String(o.strength), "sessions " + when], ["Walking", icon("act"), kmText(o.walkKm), miText(o.walkKm) + " " + when],
+      ["Activities", icon("chart"), String(o.activities), when], ["Personal bests", icon("trophy"), String(o.bests), when]]
       .map(([label, ic, val, sub], i) => '<button class="tile" id="stat' + i + '">' + ic + '<span class="cap">' + label + '</span><span class="val">' + val + '</span><small>' + sub + "</small></button>").join("") + "</div>";
   tiles.forEach(([, , to], i) => { if (to) $("nav" + i).onclick = () => go(to); });
   for (let i = 0; i < 4; i++) $("stat" + i).onclick = () => go("reports");
+  L.bind();
   wire({ resume: () => { showMore = false; listKind = null; go("start"); } });
   $("gymSel").onchange = (ev) => { listKind = null; chooseGym(ev.target.value); render(); };
 }
@@ -373,10 +378,11 @@ function renderSettings() {
 }
 
 // ---------- Training: choose the session, then the exercises ----------
+// Choosing a session or day type changes the lists and is remembered straight away.
+const choose = (change) => { Object.assign(session, change); listKind = null; showMore = false; save(KEY.session, session); render(); };
+
 function renderStart() {
   const t = typeInfo(session.type);
-  // Choosing a session or day type changes the list and is remembered straight away.
-  const choose = (change) => { Object.assign(session, change); listKind = null; showMore = false; save(KEY.session, session); render(); };
   const all = sessionPool().filter(inLists).map(personal);   // this session's exercises, plus pull-ups on a legs or arms day
   const finished = all.filter((e) => isDoneToday(done, e.id));
   const open = all.filter((e) => !isDoneToday(done, e.id));
@@ -420,8 +426,9 @@ function renderStart() {
     more: () => { showMore = !showMore; render(); },
     doneToggle: () => { showDone = !showDone; render(); },
     endWorkout: () => {
-      if (!confirm("End the workout and stop the timer?")) return;
-      workout = endWorkout(workout, Date.now());
+      const empty = !workoutHasSets(workout, sets);   // nothing logged: End throws the workout away
+      if (!confirm(empty ? "Nothing was logged. Discard this workout?" : "End the workout and stop the timer?")) return;
+      workout = empty ? null : endWorkout(workout, Date.now());
       save(KEY.workout, workout);
       render();
     },
@@ -969,6 +976,8 @@ function renderSetup() {
   const L = blocks();
   app.innerHTML =
     backBtn() + timeBar() + "<h2>Set up " + esc(sessionLabel(session)) + "</h2>" +
+    L.chips("setTypes", sessionTypes.map((st) => [st.label, st.id === session.type, () => choose({ type: st.id })])) +
+    (typeInfo(session.type).weights ? L.chips("setModes", [["volume", "Volume"], ["heavy", "Heavy"]].map(([mode, label]) => [label, session.mode === mode, () => choose({ mode })]), "choices", "margin-top:8px") : "") +
     (session.type === "cardio" ? "" : box("Defaults for every machine · " + key + " day",
       cols(numField("g_reps", "Reps", g["reps" + key]), numField("g_sets", "Sets", g["sets" + key])) +
       '<button class="secondary" id="saveDefaults" style="margin-top:12px">Save defaults</button>' +

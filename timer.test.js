@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  formatTime, startWorkout, isRunning, workoutElapsed, machineElapsed,
+  formatTime, workoutHasSets, startWorkout, isRunning, workoutElapsed, machineElapsed,
   runMachines, endWorkout, cleanWorkout, isStopped, stopMachine, restartMachine,
 } from "./timer.js";
 
@@ -99,4 +99,12 @@ test("Stop on an unknown machine changes nothing", () => {
   const w = startWorkout(T0);
   assert.deepEqual(stopMachine(w, "nope", T0), w);
   assert.deepEqual(restartMachine(w, "nope"), w);
+});
+
+test("a workout has sets only when one was logged after it started", () => {
+  const w = { start: Date.parse("2026-12-01T10:00:00Z"), end: null, machines: {} };
+  assert.equal(workoutHasSets(w, []), false);
+  assert.equal(workoutHasSets(w, [{ time: "2026-12-01T09:59:00Z" }]), false);
+  assert.equal(workoutHasSets(w, [{ time: "2026-12-01T09:59:00Z" }, { time: "2026-12-01T10:05:00Z" }]), true);
+  assert.equal(workoutHasSets(null, [{ time: "2026-12-01T10:05:00Z" }]), false);
 });

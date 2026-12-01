@@ -5,7 +5,7 @@
 // unreadable holds saved data this version could not read, kept before a fresh store is made.
 // sync holds the sync engine's own notes (what was last sent, what is waiting, where it got to), step29d.
 export const KEY = Object.fromEntries(
-  ["session", "done", "workout", "store", "lastBackup", "lastGarmin", "beforeRestore", "sync", "unreadable", "theme"].map((k) => [k, "gymlog." + k])
+  ["session", "done", "workout", "store", "lastBackup", "lastGarmin", "beforeRestore", "sync", "unreadable", "theme", "period"].map((k) => [k, "gymlog." + k])
 );
 
 // Old names the app no longer reads or writes (the flat sets and settings of the first versions, and the safety copies made
