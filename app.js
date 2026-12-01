@@ -266,17 +266,22 @@ document.addEventListener("visibilitychange", tick);
 // Where each screen's Back button (and the phone's back gesture) goes.
 const BACK = {
   setup: "start", edit: "setup", exercise: "start", pick: "exercise",
-  backup: "settings", garmin: "backup", reports: "home", report: "reports", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
+  backup: "settings", signin: "settings", garmin: "backup", reports: "home", report: "reports", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
 };
 const SCREENS = {
   start: renderStart, exercise: renderExercise, pick: renderPick, setup: renderSetup,
   home: renderHome, activities: renderActivities, settings: renderSettings,
-  edit: renderEdit, backup: renderBackup, garmin: renderGarmin, reports: renderReports, report: renderReport,
+  edit: renderEdit, backup: renderBackup, signin: renderSignin, garmin: renderGarmin, reports: renderReports, report: renderReport,
   gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet,
 };
 
 // The screens that show the bottom tabs, and where each tab goes.
-const TAB_OF = { home: "home", start: "train", activities: "activities", reports: "progress", report: "progress", settings: "settings" };
+// Every screen shows the tabs; a deeper screen lights the tab it belongs to.
+const TAB_OF = {
+  home: "home", start: "train", exercise: "train", pick: "train", activities: "activities", reports: "progress", report: "progress",
+  settings: "settings", setup: "settings", edit: "settings", backup: "settings", signin: "settings", garmin: "settings",
+  gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings",
+};
 const TAB_GO_SCREENS = { home: 1, start: 1, activities: 1, reports: 1, settings: 1 };
 const TAB_GO = { home: "home", train: "start", activities: "activities", progress: "reports", settings: "settings" };
 
@@ -288,7 +293,7 @@ function render() {
   document.body.classList.toggle("ontrain", screen === "start");
   if (!tab) return;
   app.insertAdjacentHTML("beforeend", tabsHtml(tab));
-  document.querySelectorAll("#tabs button").forEach((b) => { b.onclick = () => { if (screen !== TAB_GO[b.dataset.tab]) go(TAB_GO[b.dataset.tab]); }; });
+  document.querySelectorAll("#tabs button").forEach((b) => { b.onclick = () => { if (screen === "exercise" || screen === "pick") panels = []; if (screen !== TAB_GO[b.dataset.tab]) go(TAB_GO[b.dataset.tab]); }; });
 }
 
 function go(name) {
@@ -373,7 +378,8 @@ function renderSettings() {
     '<div class="sec">Appearance</div>' +
     L.chips("themes", THEMES.map(([id, label]) => [label, id === theme, () => setTheme(id)])) +
     '<div class="sec">Data</div>' +
-    L.items("setData", [["Backup &amp; restore<small>Last backup: " + esc(age.text) + ". Also holds Garmin import and your account.</small>", () => go("backup")]]);
+    L.items("setData", [...(haveAccount() ? [["Sign in<small>" + (acct.step === "in" ? "Signed in as " + esc(acct.email) : acct.step === "out" ? "Signed out" : "Account and sync") + "</small>", () => go("signin")]] : []),
+      ["Backup &amp; restore<small>Last backup: " + esc(age.text) + ". Also holds Garmin import.</small>", () => go("backup")]]);
   L.bind();
 }
 
@@ -1903,8 +1909,7 @@ function renderBackup() {
     box("Import a file",
       muted("A machines file adds machines and leaves your own settings alone. A full backup replaces what is on this phone.", "small") +
       '<button class="secondary" id="importBtn">Choose a file</button>' +
-      '<input type="file" id="importFile" accept=".json,application/json" style="display:none">') +
-    accountBox();
+      '<input type="file" id="importFile" accept=".json,application/json" style="display:none">');
   backupMsg = "";
 
   wire({
@@ -1917,6 +1922,12 @@ function renderBackup() {
   });
   $("importFile").onchange = importFile;
   $("garminFile").onchange = chooseGarmin;
+}
+
+// The account box has its own screen, linked from Settings.
+function renderSignin() {
+  app.innerHTML = backBtn() + "<h2>Sign in</h2>" + accountBox();
+  wire({ back: goBack });
   wireAccount();
 }
 
@@ -1952,7 +1963,7 @@ function accountBox() {
 }
 function wireAccount() {
   if (!haveAccount()) return;
-  const redo = () => { if (screen === "backup") render(); };   // only redraw if still on this screen
+  const redo = () => { if (screen === "signin") render(); };   // only redraw if still on this screen
   const run = async (fn) => {
     if (acct.busy) return;
     acct.busy = true; acct.msg = ""; redo();
@@ -1992,7 +2003,7 @@ function wireAccount() {
 // which the sync treats as offline). lastSync is what the Account box shows about the last try.
 const getToken = async () => (await getAuth()).token();
 let lastSync = null;
-const noteSync = (report, error) => { lastSync = { at: Date.now(), report, error, waiting: Object.keys(syncState.queue ?? {}).length }; if (screen === "backup") render(); };
+const noteSync = (report, error) => { lastSync = { at: Date.now(), report, error, waiting: Object.keys(syncState.queue ?? {}).length }; if (screen === "signin") render(); };
 function scheduleSync(delay = 3000) {
   if (!SYNC.enabled || !SYNC.url || !SYNC.key) return;
   clearTimeout(syncTimer);
