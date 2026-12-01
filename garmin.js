@@ -201,7 +201,7 @@ export function garminStatus(db, personId, lastImportIso) {
   return lines;
 }
 
-const lengthText = (s) => (s >= 3600 ? Math.floor(s / 3600) + "h " + String(Math.round((s % 3600) / 60)).padStart(2, "0") + "m" : Math.round(s / 60) + "m");
+export const lengthText = (s) => (s >= 3600 ? Math.floor(s / 3600) + "h " + String(Math.round((s % 3600) / 60)).padStart(2, "0") + "m" : Math.round(s / 60) + "m");
 
 // { title, detail } for one proposal: the activity, and where it goes.
 export function describe(p, db) {

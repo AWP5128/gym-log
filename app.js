@@ -25,7 +25,7 @@ import {
   migrateLegacy, supportsWarmup,
   exportMachines, importMachines, addGym, neverIds, setNever, useIds, useOf, setUse, isSingle, setSingle, setDefaults, setPersonal,
 } from "./store.js";
-import { overview, kmText, miText } from "./overview.js";
+import { overview, kmText, miText, activityList, ACTIVITY_KINDS } from "./overview.js";
 import { makeBackup, backupFileName, parseBackup, fileKind, dataSummary, describeData, backupAge } from "./backup.js";
 import { MUSCLES, muscleOf, muscleLabel, partnerGroups, pairedPartners, getPairs, setPairs, addPair, removePair, pairedWith, isSuitable, setSuitable, hasPair, pairCandidates } from "./superset.js";
 import { KEY, load, loadList, save, removeOldKeys } from "./storage.js";
@@ -341,8 +341,17 @@ function renderHome() {
   $("gymSel").onchange = (ev) => { listKind = null; chooseGym(ev.target.value); render(); };
 }
 
+let actKind = "all";   // which activities the Activities tab shows
+
 function renderActivities() {
-  app.innerHTML = headTop("Activities") + muted("Coming soon: golf, walks and cardio together, from the app and your Garmin.");
+  const L = blocks();
+  const v = activityList(db, actKind);
+  app.innerHTML = headTop("Activities") +
+    L.chips("actKinds", ACTIVITY_KINDS.map(([id, label]) => [label + " " + v.counts[id], id === actKind, () => { actKind = id; render(); }]), "choices sm fit", "margin-top:12px") +
+    (v.rows.length
+      ? v.rows.map((r) => '<div class="actrow">' + esc(r.title) + "<small>" + esc(r.detail) + "</small></div>").join("") + (v.more ? muted("Showing the newest " + v.rows.length + ". " + v.more + " older ones are not shown.") : "")
+      : muted(v.counts.all ? "Nothing of this kind yet." : "No Garmin activities saved yet. Import a Garmin file from Settings, Backup & restore."));
+  L.bind();
 }
 
 function setTheme(id) { theme = id; save(KEY.theme, id); document.documentElement.dataset.theme = id; render(); }

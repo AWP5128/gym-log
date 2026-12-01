@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { overview, kmText, miText } from "./overview.js";
+import { overview, kmText, miText, activityList, ACTIVITY_KINDS } from "./overview.js";
 
 // Today is Wed 2026-12-02: the week is Mon 30 Nov to Sun 6 Dec and the month is December.
 const TODAY = "2026-12-02";
@@ -70,4 +70,34 @@ test("distances read as text, kilometres first", () => {
   assert.equal(kmText(45.7234), "45.7 km");
   assert.equal(miText(45.7234), "28.4 mi");
   assert.equal(kmText(0), "0 km");
+});
+
+test("the activity list is newest first, with the kind, length, distance and heart rate in words", () => {
+  const db = empty();
+  db.tables.garmin_activity = [
+    { id: "a", activityType: "walking", start: "2026-11-28T09:00:00Z", durationS: 3900, distanceM: 4200, avgHr: 112.4 },
+    { id: "b", activityType: "golf", start: "2026-11-29T09:00:00Z", durationS: 15000, distanceM: 9000 },
+    { id: "c", activityType: "strength_training", start: "2026-11-27T18:00:00Z", durationS: 2700 },
+    { id: "d", activityType: "kayaking", start: "2026-11-26T18:00:00Z" },
+    { id: "e", activityType: "elliptical", start: null },
+  ];
+  const all = activityList(db);
+  assert.deepEqual(all.rows.map((r) => r.id), ["b", "a", "c", "d"]);
+  assert.equal(all.rows[1].title, "Walk");
+  assert.equal(all.rows[1].detail, "Sat 28 Nov 09:00 \u00b7 1h 05m \u00b7 4.2 km \u00b7 avg 112 bpm");
+  assert.equal(all.rows[2].detail, "Fri 27 Nov 18:00 \u00b7 45m");
+  assert.deepEqual(all.rows.map((r) => r.kind), ["golf", "walking", "strength", "other"]);
+  assert.deepEqual(all.counts, { all: 4, golf: 1, walking: 1, cardio: 0, strength: 1 });
+  assert.deepEqual(ACTIVITY_KINDS.map((k) => k[0]), ["all", "golf", "walking", "cardio", "strength"]);
+});
+
+test("the activity list can be narrowed to one kind and cut short", () => {
+  const db = empty();
+  db.tables.garmin_activity = ["1", "2", "3"].map((n) => ({ id: n, activityType: "walking", start: "2026-11-2" + n + "T09:00:00Z" }));
+  db.tables.garmin_activity.push({ id: "g", activityType: "golf", start: "2026-11-24T09:00:00Z" });
+  assert.deepEqual(activityList(db, "walking").rows.map((r) => r.id), ["3", "2", "1"]);
+  const cut = activityList(db, "all", 2);
+  assert.equal(cut.rows.length, 2);
+  assert.equal(cut.more, 2);
+  assert.deepEqual(activityList(empty()), { rows: [], counts: { all: 0, golf: 0, walking: 0, cardio: 0, strength: 0 }, more: 0 });
 });
