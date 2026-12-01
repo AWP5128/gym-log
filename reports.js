@@ -33,7 +33,7 @@ const utc = (date) => { const [y, m, d] = date.split("-").map(Number); return Da
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 // The day in the UK, as YYYY-MM-DD.
-const ukDay = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
+export const ukDay = (t) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
 // The day on this device, as a workout row's date is made.
 const localDay = (t) => { const d = new Date(t); const p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); };
 

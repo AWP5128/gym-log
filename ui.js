@@ -34,6 +34,7 @@ const ICONS = {
   home: "M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z", dumb: "M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12",
   chart: "M5 20V11M12 20V4M19 20v-6M2 20h20", act: "M3 12h4l3-8 4 16 3-8h4", person: "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 3.5-6 8-6s8 2 8 6",
   gear: "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2", plus: "M12 5v14M5 12h14",
+  trophy: "M8 4h8v5a4 4 0 0 1-8 0zM8 6H4v2a3 3 0 0 0 3 3M16 6h4v2a3 3 0 0 1-3 3M12 13v4M8 20h8M10 17h4",
   target: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM12 11.2a.8.8 0 1 0 0 1.6.8.8 0 0 0 0-1.6z",
 };
 export const icon = (name) => '<svg class="ic" viewBox="0 0 24 24"><path d="' + ICONS[name] + '"/></svg>';

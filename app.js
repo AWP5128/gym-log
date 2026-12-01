@@ -25,6 +25,7 @@ import {
   migrateLegacy, supportsWarmup,
   exportMachines, importMachines, addGym, neverIds, setNever, useIds, useOf, setUse, isSingle, setSingle, setDefaults, setPersonal,
 } from "./store.js";
+import { overview, kmText, miText } from "./overview.js";
 import { makeBackup, backupFileName, parseBackup, fileKind, dataSummary, describeData, backupAge } from "./backup.js";
 import { MUSCLES, muscleOf, muscleLabel, partnerGroups, pairedPartners, getPairs, setPairs, addPair, removePair, pairedWith, isSuitable, setSuitable, hasPair, pairCandidates } from "./superset.js";
 import { KEY, load, loadList, save, removeOldKeys } from "./storage.js";
@@ -322,14 +323,20 @@ const headTop = (title, extra = "") => '<div class="head top"><div class="headro
 function renderHome() {
   const tiles = [["Training", "dumb", "start"], ["Progress", "chart", "reports"], ["Activities", "act", "activities"], ["Goals", "target", null], ["Set up", "gear", "setup"], ["Coming soon", "plus", null]];
   const gymBox = '<div class="gymsel">' + selectHtml("gymSel", optionsHtml(gyms().map((g) => g.id), curGym(), (id) => esc(gymName(id)))) + "</div>";
+  const o = overview(db);
   app.innerHTML =
     headTop("Gym Log", gymBox) +
     (isRunning(workout)
       ? '<div class="resume"><div class="t">Workout running<small>' + esc(sessionLabel(session)) + '</small></div><span class="tm" data-t="workout">' + formatTime(workoutElapsed(workout, Date.now())) + '</span><button id="resume">Resume</button></div>'
       : "") +
     '<div class="sec">Your fitness</div><div class="nav">' +
-    tiles.map(([label, ic, to], i) => '<button id="nav' + i + '"' + (to ? "" : ' class="ph"') + ">" + icon(ic) + "<span>" + label + "</span>" + (label === "Goals" ? '<span class="soon">SOON</span>' : "") + "</button>").join("") + "</div>";
+    tiles.map(([label, ic, to], i) => '<button id="nav' + i + '"' + (to ? "" : ' class="ph"') + ">" + icon(ic) + "<span>" + label + "</span>" + (label === "Goals" ? '<span class="soon">SOON</span>' : "") + "</button>").join("") + "</div>" +
+    '<div class="sec">Overview</div><div class="stats">' +
+    [["Strength", icon("dumb"), String(o.strength), "sessions this week"], ["Walking", icon("act"), kmText(o.walkKm), miText(o.walkKm) + " this month"],
+      ["Activities", icon("chart"), String(o.activities), "this week"], ["Personal bests", icon("trophy"), String(o.bests), "this month"]]
+      .map(([label, ic, val, sub], i) => '<button class="tile" id="stat' + i + '">' + ic + '<span class="cap">' + label + '</span><span class="val">' + val + '</span><small>' + sub + "</small></button>").join("") + "</div>";
   tiles.forEach(([, , to], i) => { if (to) $("nav" + i).onclick = () => go(to); });
+  for (let i = 0; i < 4; i++) $("stat" + i).onclick = () => go("reports");
   wire({ resume: () => { showMore = false; listKind = null; go("start"); } });
   $("gymSel").onchange = (ev) => { listKind = null; chooseGym(ev.target.value); render(); };
 }
