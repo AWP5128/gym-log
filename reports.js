@@ -163,16 +163,8 @@ export function merge(rows) {
   return shape(r);
 }
 
-// The periods worth offering: day, week and month always; quarter once the data covers more than one month, year once
-// it covers more than one quarter (Awp: not needed with one month of data).
-export function availablePeriods(db) {
-  const list = ["day", "week", "month"];
-  if (buildReport(db, "month").length > 1) {
-    list.push("quarter");
-    if (buildReport(db, "quarter").length > 1) list.push("year");
-  }
-  return list;
-}
+// The periods offered on Home and on every report, always the same four (Awp, 2 Dec). A day is reached only by zooming in.
+export const REPORT_PERIODS = ["week", "month", "quarter", "year"];
 
 // ---------- Looking at one period ----------
 // The smaller periods inside each kind of period (a day has none).

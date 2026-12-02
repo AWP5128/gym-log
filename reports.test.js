@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReport, availablePeriods, periodKey, periodLabel, weightText, hms, merge, periodRange, shiftKey, viewReport, zoneRows, firstDay, filterCount, muscleList } from "./reports.js";
+import { buildReport, REPORT_PERIODS, PERIOD_LABEL, periodKey, periodLabel, weightText, hms, merge, periodRange, shiftKey, viewReport, zoneRows, firstDay, filterCount, muscleList } from "./reports.js";
 
 // A small saved db: two gyms, one person. Dates are workout dates; sets belong to a workout exercise.
 const empty = () => ({ tables: { workout: [], workout_type: [], workout_exercise: [], logged_set: [], gym_equipment: [], exercise: [], garmin_activity: [] } });
@@ -192,11 +192,9 @@ test("periods with nothing in them are left out, and an empty db gives no rows",
   assert.equal(r.weightKg, 0);
 });
 
-test("quarter and year are offered only once there is more than one month or quarter of data", () => {
-  const visit = (date) => ({ gym: "g1", date, type: "legs", exercises: ["a"] });
-  assert.deepEqual(availablePeriods(make({ visits: [visit("2026-11-02"), visit("2026-11-28")] })), ["day", "week", "month"]);
-  assert.deepEqual(availablePeriods(make({ visits: [visit("2026-11-02"), visit("2026-12-05")] })), ["day", "week", "month", "quarter"]);
-  assert.deepEqual(availablePeriods(make({ visits: [visit("2026-11-02"), visit("2027-02-05")] })), ["day", "week", "month", "quarter", "year"]);
+test("Home and every report offer the same four periods, a day only by zooming", () => {
+  assert.deepEqual(REPORT_PERIODS, ["week", "month", "quarter", "year"]);
+  assert.ok(REPORT_PERIODS.every((p) => PERIOD_LABEL[p]));
 });
 
 test("text: pounds first with kilos in brackets, and hours, minutes and seconds", () => {

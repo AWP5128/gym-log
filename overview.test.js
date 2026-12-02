@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { overview, kmText, miText, activityList, ACTIVITY_KINDS, OVERVIEW_PERIODS, PERIOD_WORDS } from "./overview.js";
+import { REPORT_PERIODS } from "./reports.js";
 
 // Today is Wed 2026-12-02: the week is Mon 30 Nov to Sun 6 Dec and the month is December.
 const TODAY = "2026-12-02";
@@ -113,7 +114,10 @@ test("the same figures can be asked for a week, a month or a year", () => {
   ];
   assert.equal(overview(db, "week", TODAY).walkKm, 2);
   assert.equal(overview(db, "month", TODAY).walkKm, 2);
+  assert.equal(overview(db, "quarter", TODAY).walkKm, 5);
   assert.equal(overview(db, "year", TODAY).walkKm, 10);
-  assert.deepEqual(OVERVIEW_PERIODS.map((p) => p[0]), ["week", "month", "year"]);
-  assert.equal(PERIOD_WORDS.year, "this year");
+  assert.deepEqual(OVERVIEW_PERIODS.map((p) => p[0]), REPORT_PERIODS);
+  assert.deepEqual(OVERVIEW_PERIODS.map((p) => p[1]), ["Week", "Month", "Quarter", "Year"]);
+  assert.deepEqual(Object.keys(PERIOD_WORDS), REPORT_PERIODS);
+  assert.equal(PERIOD_WORDS.quarter, "this quarter");
 });

@@ -37,7 +37,7 @@ import { runSync, describeSync } from "./syncglue.js";
 import { makeRemote } from "./remote.js";
 import { makeAuth, loadClient } from "./auth.js";
 import { readFile } from "./garminfile.js";
-import { availablePeriods, PERIOD_LABEL, CHILD, ACTIVITY_TYPES, LB_PER_KG, periodKey, periodRange, shiftKey, ukToday, firstDay, viewReport, zoneRows, hms, weightText, filterCount, muscleList } from "./reports.js";
+import { REPORT_PERIODS, PERIOD_LABEL, CHILD, ACTIVITY_TYPES, LB_PER_KG, periodKey, periodRange, shiftKey, ukToday, firstDay, viewReport, zoneRows, hms, weightText, filterCount, muscleList } from "./reports.js";
 import { stackChart, legend, rowBars, compact } from "./charts.js";
 import { dedupe, matchActivities, importActivities, garminStatus, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
 import {
@@ -159,7 +159,7 @@ let session = { type: "legs", mode: "heavy", ...load(KEY.session, {}) };
 const THEMES = [["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]];   // Auto follows the phone
 const savedTheme = load(KEY.theme, "auto");
 const savedPeriod = load(KEY.period, "month");
-let overviewPeriod = OVERVIEW_PERIODS.some(([id]) => id === savedPeriod) ? savedPeriod : "month";   // week, month or year on Home
+let overviewPeriod = OVERVIEW_PERIODS.some(([id]) => id === savedPeriod) ? savedPeriod : "month";   // week, month, quarter or year: the same four on Home and on every report
 let theme = THEMES.some(([id]) => id === savedTheme) ? savedTheme : "auto";
 if (!sessionTypes.some((t) => t.id === session.type)) session.type = "legs";
 if (session.mode !== "volume") session.mode = "heavy";
@@ -266,7 +266,7 @@ document.addEventListener("visibilitychange", tick);
 // Where each screen's Back button (and the phone's back gesture) goes.
 const BACK = {
   setup: "start", edit: "setup", exercise: "start", pick: "exercise",
-  backup: "settings", signin: "settings", garmin: "backup", reports: "home", report: "reports", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
+  backup: "settings", signin: "settings", garmin: "backup", reports: "home", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
 };
 const SCREENS = {
   start: renderStart, exercise: renderExercise, pick: renderPick, setup: renderSetup,
@@ -305,7 +305,7 @@ function go(name) {
 
 function goBack() {
   if (screen === "exercise") panels = [];
-  go(BACK[screen]);
+  go(screen === "report" ? repFrom : BACK[screen]);
 }
 
 // The phone's back button or gesture steps back one screen instead of closing the app.
@@ -340,15 +340,25 @@ function renderHome() {
       : "") +
     '<div class="sec">Your fitness</div><div class="nav">' +
     tiles.map(([label, ic, to], i) => '<button id="nav' + i + '"' + (to ? "" : ' class="ph"') + ">" + icon(ic) + "<span>" + label + "</span>" + (label === "Goals" ? '<span class="soon">SOON</span>' : "") + "</button>").join("") + "</div>" +
-    '<div class="sec">Overview</div>' + L.chips("period", OVERVIEW_PERIODS.map(([id, label]) => [label, id === overviewPeriod, () => { overviewPeriod = id; save(KEY.period, id); render(); }]), "choices sm fit") + '<div class="stats">' +
+    '<div class="sec">Overview</div>' + L.chips("period", OVERVIEW_PERIODS.map(([id, label]) => [label, id === overviewPeriod, () => { usePeriod(id, periodKey(ukToday(), id)); render(); }]), "choices sm fit") + '<div class="stats">' +
     [["Strength", icon("dumb"), String(o.strength), "sessions " + when], ["Walking", icon("act"), kmText(o.walkKm), miText(o.walkKm) + " " + when],
       ["Activities", icon("chart"), String(o.activities), when], ["Personal bests", icon("trophy"), String(o.bests), when]]
       .map(([label, ic, val, sub], i) => '<button class="tile" id="stat' + i + '">' + ic + '<span class="cap">' + label + '</span><span class="val">' + val + '</span><small>' + sub + "</small></button>").join("") + "</div>";
   tiles.forEach(([, , to], i) => { if (to) $("nav" + i).onclick = () => go(to); });
-  for (let i = 0; i < 4; i++) $("stat" + i).onclick = () => go("reports");
+  TILE_TYPES.forEach((types, i) => { $("stat" + i).onclick = () => drill(types); });
+  $("stat3").onclick = () => go("reports");   // Personal bests: its own screen is still to be designed
   L.bind();
   wire({ resume: () => { showMore = false; listKind = null; go("start"); } });
   $("gymSel").onchange = (ev) => { listKind = null; chooseGym(ev.target.value); render(); };
+}
+
+// The Strength, Walking and Activities tiles open the Activities report for the Home period, showing just those types.
+const TILE_TYPES = [["legs", "arms", "abs"], ["walking"], []];
+function drill(types) {
+  repTab = "act"; repFrom = "home"; repOpen = false;
+  repFilter.act = { types };
+  usePeriod(overviewPeriod, periodKey(ukToday(), overviewPeriod));
+  go("report");
 }
 
 let actKind = "all";   // which activities the Activities tab shows
@@ -1701,8 +1711,14 @@ const SESSION_BARS = [["legs", "Legs"], ["arms", "Arms"], ["abs", "Abs"]];
 // The reports: id, name, and the filter groups each one offers.
 const REPORTS = [["act", "Activities", ["types", "gym"]], ["weight", "Weight", ["types", "muscles", "gym"]], ["heart", "Heart rate", ["types"]]];
 let repTab = "act";
-let repPeriod = "week";
-let repKey = periodKey(ukToday(), "week");
+let repPeriod = overviewPeriod;   // "day" only while zoomed in
+let repKey = periodKey(ukToday(), repPeriod);
+let repFrom = "reports";   // where Back goes: the list of reports, or Home after a tile
+// One period for Home and the reports: choosing it on either screen sets both.
+function usePeriod(p, key) {
+  overviewPeriod = p; save(KEY.period, p);
+  repPeriod = p; repKey = key;
+}
 let repFilter = { act: {}, weight: {}, heart: {} };
 let repOpen = false;   // the Filter panel is showing
 
@@ -1712,8 +1728,7 @@ const clearHint = () => (filterCount(filterOf()) ? " Try clearing the filter." :
 function setRepPeriod(p) {
   const [from, to] = periodRange(repKey, repPeriod);
   const today = ukToday();
-  repKey = periodKey(today >= from && today <= to ? today : from, p);
-  repPeriod = p;
+  usePeriod(p, periodKey(today >= from && today <= to ? today : from, p));
   render();
 }
 const timeTick = (s) => (s >= 3600 ? Math.round(s / 360) / 10 + "h" : Math.round(s / 60) + "m");
@@ -1807,7 +1822,7 @@ function renderReports() {
   };
   const L = blocks();
   app.innerHTML = headTop("Progress") +
-    L.items("repList", REPORTS.map(([id, label]) => ["<b>" + label + "</b><small>This week: " + esc(sum[id]()) + "</small>", () => { repTab = id; repOpen = false; go("report"); }]));
+    L.items("repList", REPORTS.map(([id, label]) => ["<b>" + label + "</b><small>This week: " + esc(sum[id]()) + "</small>", () => { repTab = id; repFrom = "reports"; repOpen = false; go("report"); }]));
   L.bind();
 }
 
@@ -1815,15 +1830,13 @@ function renderReports() {
 function renderReport() {
   const L = blocks();
   const [, title, groups] = REPORTS.find((r) => r[0] === repTab);
-  const periods = availablePeriods(db);
-  if (!periods.includes(repPeriod)) { repPeriod = "week"; repKey = periodKey(ukToday(), "week"); }
   const v = viewReport(db, repPeriod, repKey, filterOf());
   const first = firstDay(db);
   const atEnd = repKey >= periodKey(ukToday(), repPeriod);
   const atStart = !first || repKey <= periodKey(first, repPeriod);
-  const kinds = L.chips("repPeriods", periods.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => setRepPeriod(p)]), "choices", "mt8");
+  const kinds = L.chips("repPeriods", REPORT_PERIODS.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => setRepPeriod(p)]), "choices", "mt8");
   app.innerHTML =
-    subHead(title, "Progress") + kinds +
+    subHead(title, repFrom === "home" ? "Home" : "Progress") + kinds +
     '<div class="repnav"><button id="repPrev" aria-label="Earlier"' + (atStart ? " disabled" : "") + '>&lsaquo;</button><b>' + esc(v.label) +
     '</b><button id="repNext" aria-label="Later"' + (atEnd ? " disabled" : "") + ">&rsaquo;</button></div>" +
     filterBlock(L, groups) +

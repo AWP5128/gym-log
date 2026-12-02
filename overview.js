@@ -1,4 +1,4 @@
-// The four figures on the Home screen for one period (week, month or year), worked out from the saved tables each time:
+// The four figures on the Home screen for one period (week, month, quarter or year), worked out from the saved tables each time:
 //   strength    legs, arms and abs days (one per type per day as in the reports)
 //   activities  every activity (strength, cardio, golf, walking), one per type per day
 //   walkKm      walking distance from the watch
@@ -6,13 +6,13 @@
 //               across all gyms (kg and lb compared in kg); the first set ever of an exercise is not a best; single limb sets,
 //               typed-in bests and sets with no weight are left out
 // Weeks run Monday to Sunday, as in the reports.
-import { viewReport, periodKey, periodRange, ukToday, ukDay } from "./reports.js";
+import { viewReport, periodKey, periodRange, ukToday, ukDay, REPORT_PERIODS, PERIOD_LABEL } from "./reports.js";
 import { beats } from "./log.js";
 import { convert } from "./gym.js";
 import { typeName, whenText, lengthText } from "./garmin.js";
 
-export const OVERVIEW_PERIODS = [["week", "Week"], ["month", "Month"], ["year", "Year"]];
-export const PERIOD_WORDS = { week: "this week", month: "this month", year: "this year" };
+export const OVERVIEW_PERIODS = REPORT_PERIODS.map((p) => [p, PERIOD_LABEL[p]]);
+export const PERIOD_WORDS = { week: "this week", month: "this month", quarter: "this quarter", year: "this year" };
 const STRENGTH = ["legs", "arms", "abs"];
 const total = (acts, ids) => acts.filter(([id]) => !ids || ids.includes(id)).reduce((n, a) => n + a[2], 0);
 
