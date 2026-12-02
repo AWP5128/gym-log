@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, icon, TABS, tabsHtml,
+  esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, subHead, icon, TABS, tabsHtml,
 } from "./ui.js";
 
 test("esc makes text safe for a page and copes with empty values", () => {
@@ -40,11 +40,11 @@ test("layout helpers wrap their content", () => {
   assert.equal(muted("hi", "small"), '<div class="muted small">hi</div>');
 });
 
-test("buttons carry their id, text and optional style", () => {
+test("buttons carry their id, text and optional extra class", () => {
   assert.equal(ghostBtn("x", "Go"), '<button class="ghost" id="x">Go</button>');
-  assert.equal(ghostBtn("x", "Go", "margin-top:0"), '<button class="ghost" id="x" style="margin-top:0">Go</button>');
-  assert.equal(backBtn(), '<button class="ghost" id="back" style="margin-top:0">&larr; Back</button>');
-  assert.equal(backBtn("Back without saving"), '<button class="ghost" id="back" style="margin-top:0">&larr; Back without saving</button>');
+  assert.equal(ghostBtn("x", "Go", "mt0"), '<button class="ghost mt0" id="x">Go</button>');
+  assert.equal(backBtn(), '<button class="ghost mt0" id="back">&larr; Back</button>');
+  assert.equal(backBtn("Back without saving"), '<button class="ghost mt0" id="back">&larr; Back without saving</button>');
 });
 test("the bottom tabs: five of them, the open one marked, every icon drawn", () => {
   assert.deepEqual(TABS.map((t) => t[0]), ["home", "train", "activities", "progress", "settings"]);
@@ -54,4 +54,10 @@ test("the bottom tabs: five of them, the open one marked, every icon drawn", () 
   assert.ok(html.includes('data-tab="progress" class="on"'));
   for (const [, , ic] of TABS) assert.match(icon(ic), /<svg class="ic" viewBox="0 0 24 24"><path d="M[^"]+"\/><\/svg>/);
   assert.equal((tabsHtml("none").match(/class="on"/g) || []).length, 0);
+});
+
+test("sub screens share one header: a back chevron and the title, with a note when Back does not save", () => {
+  assert.equal(subHead("Gyms"), '<div class="head top subscreen"><div class="headrow"><button class="back" id="back" aria-label="Back">&lsaquo;</button><h1>Gyms</h1></div></div>');
+  assert.match(subHead("Edit", "Back without saving"), /<div class="headnote">Back leaves without saving<\/div>/);
+  assert.doesNotMatch(subHead("Report", "Progress"), /headnote/);
 });

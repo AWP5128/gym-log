@@ -25,9 +25,13 @@ export const numField = (id, label, value, placeholder = "") =>
 export const cols = (a, b) => '<div class="two"><div>' + a + "</div><div>" + b + "</div></div>";
 export const box = (title, inner) => '<div class="panel"><strong>' + title + "</strong>" + inner + "</div>";
 export const muted = (html, extra = "") => '<div class="muted' + (extra ? " " + extra : "") + '">' + html + "</div>";
-export const ghostBtn = (id, html, style = "") =>
-  '<button class="ghost" id="' + id + '"' + (style ? ' style="' + style + '"' : "") + ">" + html + "</button>";
-export const backBtn = (label = "Back") => ghostBtn("back", "&larr; " + label, "margin-top:0");
+export const ghostBtn = (id, html, extra = "") =>
+  '<button class="ghost' + (extra ? " " + extra : "") + '" id="' + id + '">' + html + "</button>";
+export const backBtn = (label = "Back") => ghostBtn("back", "&larr; " + label, "mt0");
+// The header of every screen below a tab: a back chevron and the title. A custom back label ("Back without saving") becomes a short note under the title.
+export const subHead = (title, label = "Back") =>
+  '<div class="head top subscreen"><div class="headrow"><button class="back" id="back" aria-label="' + label + '">&lsaquo;</button><h1>' + title + "</h1></div>" +
+  (/^Back \w/.test(label) ? '<div class="headnote">' + label.replace(/^Back /, "Back leaves ") + "</div>" : "") + "</div>";
 
 // ---------- Icons and the bottom tabs ----------
 const ICONS = {
@@ -104,16 +108,17 @@ export function blocks() {
       todo.push(() => addItems(id, rows));
       return '<div id="' + id + '"></div>';
     },
-    chips(id, rows, cls = "choices", style = "") {
+    chips(id, rows, cls = "choices", style = "") {   // style: a helper class like "mt8", or (for the report filter grid) raw css containing ":"
       todo.push(() => addChoices(id, rows));
-      return '<div class="' + cls + '" id="' + id + '"' + (style ? ' style="' + style + '"' : "") + "></div>";
+      const raw = style.includes(":");
+      return '<div class="' + cls + (style && !raw ? " " + style : "") + '" id="' + id + '"' + (raw ? ' style="' + style + '"' : "") + "></div>";
     },
     cards(id, rows) {
       todo.push(() => rows.forEach((r, i) => r.actions.forEach(([, onclick], n) => { $(id + "_" + i + "_" + n).onclick = onclick; })));
       return rows.map((r, i) =>
-        '<div class="cardhead" style="margin-top:10px"><div>' + esc(r.title) +
-        '<small style="display:block;color:var(--sub);font-size:0.9rem">' + r.sub + "</small></div>" +
-        '<span style="white-space:nowrap">' + r.actions.map(([label], n) => '<button class="chip" id="' + id + "_" + i + "_" + n + '">' + label + "</button>").join(" ") + "</span></div>"
+        '<div class="cardhead mt10"><div>' + esc(r.title) +
+        "<small>" + r.sub + "</small></div>" +
+        '<span class="nowrap">' + r.actions.map(([label], n) => '<button class="chip" id="' + id + "_" + i + "_" + n + '">' + label + "</button>").join(" ") + "</span></div>"
       ).join("");
     },
     bind() { todo.splice(0).forEach((f) => f()); },

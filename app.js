@@ -41,7 +41,7 @@ import { availablePeriods, PERIOD_LABEL, CHILD, ACTIVITY_TYPES, LB_PER_KG, perio
 import { stackChart, legend, rowBars, compact } from "./charts.js";
 import { dedupe, matchActivities, importActivities, garminStatus, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
 import {
-  $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, wire, addItems, addChoices, sendFile, formHtml, bindForm, blocks, tabsHtml, icon,
+  $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, subHead, wire, addItems, addChoices, sendFile, formHtml, bindForm, blocks, tabsHtml, icon,
 } from "./ui.js";
 
 // ---------- Saved data ----------
@@ -357,7 +357,7 @@ function renderActivities() {
   const L = blocks();
   const v = activityList(db, actKind);
   app.innerHTML = headTop("Activities") +
-    L.chips("actKinds", ACTIVITY_KINDS.map(([id, label]) => [label + " " + v.counts[id], id === actKind, () => { actKind = id; render(); }]), "choices sm fit", "margin-top:12px") +
+    L.chips("actKinds", ACTIVITY_KINDS.map(([id, label]) => [label + " " + v.counts[id], id === actKind, () => { actKind = id; render(); }]), "choices sm fit", "mt12") +
     (v.rows.length
       ? v.rows.map((r) => '<div class="actrow">' + esc(r.title) + "<small>" + esc(r.detail) + "</small></div>").join("") + (v.more ? muted("Showing the newest " + v.rows.length + ". " + v.more + " older ones are not shown.") : "")
       : muted(v.counts.all ? "Nothing of this kind yet." : "No Garmin activities saved yet. Import a Garmin file from Settings, Backup & restore."));
@@ -412,14 +412,14 @@ function renderStart() {
     : "";
   app.innerHTML = '<div class="train">' +
     headTop("", gymBox + clock + '<button class="chipbtn" id="setupBtn" aria-label="Set up ' + esc(sessionLabel(session)) + '">' + icon("gear") + "</button>") +
-    L.chips("types", sessionTypes.map((st) => [st.label, st.id === session.type, () => choose({ type: st.id })]), "choices", "margin-top:10px") +
-    (t.weights ? L.chips("modes", [["volume", "Volume"], ["heavy", "Heavy"]].map(([mode, label]) => [label, session.mode === mode, () => choose({ mode })]), "choices", "margin-top:8px") : "") +
+    L.chips("types", sessionTypes.map((st) => [st.label, st.id === session.type, () => choose({ type: st.id })]), "choices", "mt10") +
+    (t.weights ? L.chips("modes", [["volume", "Volume"], ["heavy", "Heavy"]].map(([mode, label]) => [label, session.mode === mode, () => choose({ mode })]), "choices", "mt8") : "") +
     '<div class="area avail"><div class="sechead"><span class="sec">Available exercises</span><span class="left">' + shown.length + " left</span></div>" +
     (present.length > 1
-      ? L.chips("kinds", present.map((k) => [LIST_KINDS.find((x) => x.id === k).label + " " + openCounts[k], k === kind, () => { listKind = k; showMore = false; render(); }]), "choices sm fit", "margin-top:8px")
+      ? L.chips("kinds", present.map((k) => [LIST_KINDS.find((x) => x.id === k).label + " " + openCounts[k], k === kind, () => { listKind = k; showMore = false; render(); }]), "choices sm fit", "mt8")
       : "") +
     '<div class="scroll">' + L.items("list", shown.map((e) => [esc(e.name), () => openExercise(e)])) + (message ? muted(message) : "") + toggle + "</div></div>" +
-    '<div class="area done"><button class="sechead" id="doneToggle" style="border-top:1px solid var(--line)"><span class="sec">Completed exercises<span class="tag">' + finished.length + '</span></span><span class="chev">' + (showDone ? "&#9662;" : "&#9656;") + "</span></button>" +
+    '<div class="area done"><button class="sechead ruled" id="doneToggle"><span class="sec">Completed exercises<span class="tag">' + finished.length + '</span></span><span class="chev">' + (showDone ? "&#9662;" : "&#9656;") + "</span></button>" +
     '<div class="scroll">' + L.items("doneList", !showDone ? [] : finished.map((e) => {
       const n = todaysSets(gymSets(), e.id).length;
       const what = isCardio(e) ? (n === 1 ? " session" : " sessions") : n === 1 ? " set" : " sets";
@@ -533,7 +533,7 @@ function todayAllHtml() {
     '</span><span class="ok">&#10003;</span><span class="w">' + esc(setText(r.s, r.p.ex.unit)) + "</span></div>").join("");
   return '<div class="card"><div class="todayhead"><span class="cap">Today' + (rows.length > 3 ? '<span class="earlier">&uarr; ' + (rows.length - 3) + " earlier</span>" : "") + "</span>" +
     (rows.length ? '<div class="acts"><button class="mini" id="undoAll">&#8630; Undo</button></div>' : "") + "</div>" +
-    (rows.length ? '<div class="sets sup" id="setsAll">' + list + "</div>" : '<div class="muted small" style="margin-top:6px">No sets yet</div>') + "</div>";
+    (rows.length ? '<div class="sets sup" id="setsAll">' + list + "</div>" : '<div class="muted small mt6">No sets yet</div>') + "</div>";
 }
 // Undo the newest set of any exercise on the page.
 function undoAll() {
@@ -581,7 +581,7 @@ function panelHtml(p, i) {
     '<button class="mini" id="undo' + i + '">&#8630; Undo</button>';
   const todayCard = '<div class="card"><div class="todayhead"><span class="cap">Today' +
     (today.length > 3 ? '<span class="earlier">&uarr; ' + (today.length - 3) + " earlier</span>" : "") + '</span><div class="acts">' + acts + "</div></div>" +
-    (today.length === 0 ? '<div class="muted small" style="margin-top:6px">No sets yet</div>' : '<div class="sets" id="sets' + i + '">' + rows + "</div>") + "</div>";
+    (today.length === 0 ? '<div class="muted small mt6">No sets yet</div>' : '<div class="sets" id="sets' + i + '">' + rows + "</div>") + "</div>";
 
   // A weight shown as a big number; the select over it opens the phone's own picker.
   const tile = (cap, value, select, wide) => '<div class="tile' + (wide ? " wide" : "") + '"><span class="cap">' + cap + '</span><span class="val">' + value +
@@ -722,7 +722,7 @@ function cardioPanelHtml(p, i) {
   const today = todaysEntries(gymSets(), e.id);
   const showWatts = e.watts !== false;
   const lines = bestLines(cardioBests(sets, e.id, curGym()), showWatts);
-  const bests = '<div class="muted small" style="margin-top:8px">' +
+  const bests = '<div class="muted small mt8">' +
     (lines.length > 0 ? lines.map(([label, text]) => "<div>" + esc(label) + " <b>" + esc(text) + "</b></div>").join("") : "<div>No personal best yet</div>") + "</div>";
   const notes = cfg.notes ? '<div class="note">' + esc(cfg.notes).replace(/\n/g, "<br>") + "</div>" : "";
   const logged = today.length > 0;
@@ -732,10 +732,10 @@ function cardioPanelHtml(p, i) {
     field("cStart" + i, "Start", '<input class="field" id="cStart' + i + '" type="time" value="' + esc(startVal) + '">') +
     cols(numField("cMin" + i, "Minutes", p.min, "timer"), numField("cSec" + i, "Seconds", p.sec, "timer")) +
     '<div class="muted small" id="cEnd' + i + '">' + esc(cardioEndText(p)) + "</div>" +
-    '<div class="muted small" style="margin-bottom:8px">Start and time come from the machine clock. Type over them if you forgot to start or stop.</div>' +
+    '<div class="muted small mb8">Start and time come from the machine clock. Type over them if you forgot to start or stop.</div>' +
     (showWatts ? cols(numField("cDist" + i, distanceLabel(e.unit), p.distance), numField("cWatts" + i, "Avg watts (optional)", p.watts))
                : numField("cDist" + i, distanceLabel(e.unit), p.distance));
-  const newBest = (p.pb || []).map((t) => '<div class="finished" style="margin-top:8px">&#9733; ' + esc(t) + "</div>").join("");
+  const newBest = (p.pb || []).map((t) => '<div class="finished mt8">&#9733; ' + esc(t) + "</div>").join("");
   const stopped = isStopped(workout, e.id);
   const ready = toNumber(p.distance) > 0;
   const finishHtml = isDoneToday(done, e.id)
@@ -747,7 +747,7 @@ function cardioPanelHtml(p, i) {
   return panelHead(p, i, "") + '<div class="card">' +
     notes + bests +
     (logged
-      ? '<div class="muted small" style="margin-top:10px">Logged today: ' + esc(describeEntry(today[today.length - 1], e.unit)) +
+      ? '<div class="muted small mt10">Logged today: ' + esc(describeEntry(today[today.length - 1], e.unit)) +
         ' <button class="link" id="undo' + i + '">Undo</button></div>' + newBest
       : inputs + buttons) +
     finishHtml + "</div>";
@@ -879,7 +879,7 @@ function renderPick() {
   if (paired.length > 0 && !pickAll) {
     const L = blocks();
     app.innerHTML =
-      backBtn() + timeBar() + "<h2>Superset with " + esc(first.name) + "</h2>" +
+      subHead("Superset with " + esc(first.name)) + timeBar() +
       muted("<strong>Your pairs</strong>") +
       L.items("pickPairs", paired.map((e) => {
         const m = muscleLabel(muscleOf(e));
@@ -910,7 +910,7 @@ function renderPick() {
 
   const L = blocks();
   app.innerHTML =
-    backBtn() + timeBar() + "<h2>Superset with " + esc(first.name) + "</h2>" +
+    subHead("Superset with " + esc(first.name)) + timeBar() +
     (paired.length ? ghostBtn("pickPairsOnly", "Show only my pairs") : "") +
     (g.suggested.length
       ? muted("<strong>" + (mine ? "Opposite to " + esc(muscleLabel(mine).toLowerCase()) + " and your pairs" : "Your pairs") + "</strong>") + L.items("pickSuggest", g.suggested.map((e) => row(e, false)))
@@ -981,12 +981,12 @@ function renderSetup() {
   ];
   const L = blocks();
   app.innerHTML =
-    backBtn() + timeBar() + "<h2>Set up " + esc(sessionLabel(session)) + "</h2>" +
+    subHead("Set up " + esc(sessionLabel(session))) + timeBar() +
     L.chips("setTypes", sessionTypes.map((st) => [st.label, st.id === session.type, () => choose({ type: st.id })])) +
-    (typeInfo(session.type).weights ? L.chips("setModes", [["volume", "Volume"], ["heavy", "Heavy"]].map(([mode, label]) => [label, session.mode === mode, () => choose({ mode })]), "choices", "margin-top:8px") : "") +
+    (typeInfo(session.type).weights ? L.chips("setModes", [["volume", "Volume"], ["heavy", "Heavy"]].map(([mode, label]) => [label, session.mode === mode, () => choose({ mode })]), "choices", "mt8") : "") +
     (session.type === "cardio" ? "" : box("Defaults for every machine · " + key + " day",
       cols(numField("g_reps", "Reps", g["reps" + key]), numField("g_sets", "Sets", g["sets" + key])) +
-      '<button class="secondary" id="saveDefaults" style="margin-top:12px">Save defaults</button>' +
+      '<button class="secondary mt12" id="saveDefaults">Save defaults</button>' +
       (flash ? muted(flash) : "") +
       (hasDayType() ? "" : muted(esc(typeInfo(session.type).label) + " uses the Volume day defaults.")))) +
     muted(session.type === "cardio" ? "Tap a machine to set its target time." : "Tap a machine to give it its own weights, reps or sets.") +
@@ -1033,7 +1033,7 @@ function renderEditCardio(e) {
     { key: "notes", label: "Notes (seat height, level, etc.)", type: "textarea" },
   ];
   app.innerHTML =
-    backBtn("Back without saving") + timeBar() + "<h2>" + esc(e.name) + "</h2>" +
+    subHead(esc(e.name), "Back without saving") + timeBar() +
     formHtml(fields, d, "f_") + neverBoxHtml() + '<button class="primary" id="save">Save</button>';
   bindForm(fields, d, render, "f_");
   bindNever(e);
@@ -1102,7 +1102,7 @@ function renderEdit() {
   ];
 
   app.innerHTML =
-    backBtn("Back without saving") + timeBar() + "<h2>" + esc(e.name) + "</h2>" + formHtml(fields, d, "f_") +
+    subHead(esc(e.name), "Back without saving") + timeBar() + formHtml(fields, d, "f_") +
     box("Supersets", '<div id="ssBody"></div>') +
     neverBoxHtml() + limbBoxHtml() +
     '<button class="primary" id="save">Save</button>';
@@ -1251,7 +1251,7 @@ const flashHtml = () => (flash ? '<div class="note">' + esc(flash) + "</div>" : 
 function renderGyms() {
   const L = blocks();
   app.innerHTML =
-    backBtn() + "<h2>Gyms</h2>" + flashHtml() +
+    subHead("Gyms") + flashHtml() +
     muted("Each gym has its own equipment. Tap a gym to rename it, make it your default or see its equipment.") +
     L.items("list", gyms().map((g) => [
       esc(g.name) + "<small>" +
@@ -1333,7 +1333,7 @@ function renderGymEdit() {
   const unitsPart = () => box("Units",
     muted("The unit new equipment of each kind starts in. The dumbbells and barbell have their own units: tap Edit on them under Free weights. For cardio it also changes the cross trainer and bike (the rowing machine stays in metres).", "small") +
     TYPES.filter((t) => !SET_TYPES.includes(t.id)).map((t) =>
-      '<div class="cardhead" style="margin-top:10px"><div>' + esc(t.label) + "</div>" +
+      '<div class="cardhead mt10"><div>' + esc(t.label) + "</div>" +
       L.chips("unit_" + t.id, (t.distance ? GYM_DISTANCE_UNITS : UNITS).map((u) => [u, g.units?.[t.id] === u, () => { saveGym(gymId, setDefaultUnit(g, t.id, u)); render(); }]), "choices sm") + "</div>").join(""));
   const freePart = () =>
     (shownSets.length > 0 ? box("Free weights (" + shownSets.length + ")", setCards(shownSets, "hide")) : muted("No free weights at this gym.")) +
@@ -1342,7 +1342,7 @@ function renderGymEdit() {
         box("Hidden free weights", setCards(hiddenSets, "restore"))
       : "");
   const equipmentPart = () =>
-    L.chips("gsKinds", LIST_KINDS.map((k) => [k.label + " " + counts[k.id], kind === k.id, () => { saveGym(gymId, setListDefault(g, k.id)); render(); }]), "choices sm fit", "margin-top:12px") +
+    L.chips("gsKinds", LIST_KINDS.map((k) => [k.label + " " + counts[k.id], kind === k.id, () => { saveGym(gymId, setListDefault(g, k.id)); render(); }]), "choices sm fit", "mt12") +
     (groups.length === 0 ? muted("No " + kindInfo.label.toLowerCase() + " equipment yet.") : "") +
     groups.map(([label, list]) => box(esc(label) + " (" + list.length + ")", itemCards(list, "hide"))).join("") +
     '<button class="secondary" id="addItemBtn">Add equipment</button>' +
@@ -1352,7 +1352,7 @@ function renderGymEdit() {
         box("Hidden " + kindInfo.label.toLowerCase(), itemCards(hiddenKind, "restore"))
       : "");
   app.innerHTML =
-    backBtn() + "<h2>" + esc(g.name) + "</h2>" + flashHtml() +
+    subHead(esc(g.name)) + flashHtml() +
     field("ge_name", "Gym name", '<input class="field" id="ge_name" type="text" value="' + esc(g.name) + '">') +
     '<button class="secondary" id="saveName">Save name</button>' +
     (curDefaultGym() === gymId ? muted("This is your default gym. The app starts here.") : '<button class="secondary" id="makeDefault">Make this my default gym</button>') +
@@ -1394,7 +1394,7 @@ function renderGymItemAdd() {
     { key: "unit", label: "Unit", type: "select", redraw: true, show: () => !set, options: (x) => unitsFor(x.type).map((u) => [u, u]) },
     { type: "note", show: (x) => x.type === "stack", text: "Set up the stack with Edit on the machine once it is added." },
   ];
-  app.innerHTML = backBtn("Back without adding") + "<h2>Add equipment</h2>" + formHtml(fields, d, "ia_") + '<button class="primary" id="addBtn">Add</button>';
+  app.innerHTML = subHead("Add equipment", "Back without adding") + formHtml(fields, d, "ia_") + '<button class="primary" id="addBtn">Add</button>';
   bindForm(fields, d, render, "ia_");
   wire({
     back: goBack,
@@ -1439,7 +1439,7 @@ function renderGymItemEditCardio(g, it) {
     { key: "watts", label: "Watts", type: "choice", options: [[true, "Record watts"], [false, "No watts"]], isActive: (x, v) => (x.watts !== false) === v },
     { type: "note", text: "Watts are never required when you log a session." },
   ];
-  app.innerHTML = backBtn("Back without saving") + "<h2>Edit " + esc(it.name) + "</h2>" + formHtml(fields, d, "ie_") + '<button class="primary" id="saveItem">Save</button>';
+  app.innerHTML = subHead("Edit " + esc(it.name), "Back without saving") + formHtml(fields, d, "ie_") + '<button class="primary" id="saveItem">Save</button>';
   bindForm(fields, d, render, "ie_");
   wire({
     back: goBack,
@@ -1493,7 +1493,7 @@ function renderGymItemEdit() {
     { key: "unit", label: "Unit", type: "select", show: () => !set && !locked, redraw: stackItem, options: UNITS.map((u) => [u, u]) },
   ];
   app.innerHTML =
-    backBtn("Back without saving") + "<h2>Edit " + esc(it.name) + "</h2>" + formHtml(fields, d, "ie_") +
+    subHead("Edit " + esc(it.name), "Back without saving") + formHtml(fields, d, "ie_") +
     (set && !linked && d.type === it.type ? '<button class="secondary" id="useSetBtn">Use the ' + esc(set.name) + " list</button>" : "") +
     stackHtml +
     '<button class="primary" id="saveItem">Save</button>' +
@@ -1541,7 +1541,7 @@ function renderGymSet() {
   const used = weightSetUsers(g, editSetId).length;
   const L = blocks();
   app.innerHTML =
-    backBtn("Back without saving") + "<h2>" + esc(ws.name) + "</h2>" +
+    subHead(esc(ws.name), "Back without saving") +
     muted(used + " exercises use this list. Weights are in " + ws.unit + (bar ? "." : ", per dumbbell (the weight in each hand).")) +
     "<label>Unit</label>" + L.chips("wsUnit", UNITS.map((u) => [u, ws.unit === u, () => {
       if (u === ws.unit) return;
@@ -1606,7 +1606,7 @@ function renderGymAdd() {
   ];
   const L = blocks();
   app.innerHTML =
-    backBtn("Back without adding") + "<h2>Add a gym</h2>" + formHtml(fields, draft, "ga_") +
+    subHead("Add a gym", "Back without adding") + formHtml(fields, draft, "ga_") +
     (draft.from
       ? '<div class="topbar">' + ghostBtn("allBtn", "Select all") + ghostBtn("noneBtn", "Select none") + "</div>" +
         L.items("copyList", items.map(([id, i]) => [
@@ -1787,14 +1787,14 @@ function filterBlock(L, groups) {
     ...(f.muscles ?? []),
     ...(f.gym ? [gymName(f.gym)] : []),
   ];
-  let html = ghostBtn("repFilter", "Filter" + (n ? " (" + n + ")" : "") + (repOpen ? " &#9652;" : " &#9662;"), "margin-top:8px");
+  let html = ghostBtn("repFilter", "Filter" + (n ? " (" + n + ")" : "") + (repOpen ? " &#9652;" : " &#9662;"), "mt8");
   if (!repOpen) return html + (n ? muted("Showing: " + esc(shown.join(", ")), "small") : "");
   const group = (title, body) => '<div class="sub">' + title + "</div>" + body;
   if (groups.includes("types")) html += group("Type", L.chips("fType", typeRows.map(([id, label]) => chip("types", id, label, f.types?.includes(id)))));
   if (groups.includes("muscles")) html += group("Muscle", L.chips("fMuscle", muscleList(db).map((m) => chip("muscles", m, m, f.muscles?.includes(m)))));
   if (groups.includes("gym")) html += group("Gym", L.chips("fGym", gyms().map((g) => chip("gym", g.id, g.name, f.gym === g.id))));
   return html + muted("Nothing chosen in a group shows everything.", "small") +
-    (n ? ghostBtn("repClear", "Clear filters", "margin-top:8px") : "");
+    (n ? ghostBtn("repClear", "Clear filters", "mt8") : "");
 }
 
 // ---------- The list of reports ----------
@@ -1821,9 +1821,9 @@ function renderReport() {
   const first = firstDay(db);
   const atEnd = repKey >= periodKey(ukToday(), repPeriod);
   const atStart = !first || repKey <= periodKey(first, repPeriod);
-  const kinds = L.chips("repPeriods", periods.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => setRepPeriod(p)]), "choices", "margin-top:8px");
+  const kinds = L.chips("repPeriods", periods.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => setRepPeriod(p)]), "choices", "mt8");
   app.innerHTML =
-    backBtn("Progress") + "<h2>" + title + "</h2>" + kinds +
+    subHead(title, "Progress") + kinds +
     '<div class="repnav"><button id="repPrev" aria-label="Earlier"' + (atStart ? " disabled" : "") + '>&lsaquo;</button><b>' + esc(v.label) +
     '</b><button id="repNext" aria-label="Later"' + (atEnd ? " disabled" : "") + ">&rsaquo;</button></div>" +
     filterBlock(L, groups) +
@@ -1869,7 +1869,7 @@ function renderGarmin() {
       (canChange(r.p) ? "Tap to change: " : "") + "<b>" + CHOICE_LABEL[r.choice] + "</b></small>";
   };
   app.innerHTML =
-    backBtn("Back without saving") + "<h2>Garmin activities</h2>" +
+    subHead("Garmin activities", "Back without saving") +
     muted(gar.rows.length + " in the file. " + (gar.rows.length - todo.length) + " already saved." +
       (gar.dropped ? " " + gar.dropped + " repeated or unreadable left out." : "") + " Nothing is saved until you tap Save.", "small") +
     L.items("garRows", todo.map((r) => [look(r), () => { if (canChange(r.p)) { r.choice = nextChoice(r.p, r.choice); render(); } }])) +
@@ -1891,7 +1891,7 @@ function renderGarmin() {
 function renderBackup() {
   const age = backupAge(load(KEY.lastBackup, null));
   app.innerHTML =
-    backBtn() + "<h2>Backup &amp; restore</h2>" +
+    subHead("Backup &amp; restore") +
     (backupMsg ? '<div class="note">' + esc(backupMsg) + "</div>" : "") +
     box("Back up everything",
       muted("On this phone now: " + esc(describeData(dataSummary(wholeStore(), sets))) + ".") +
@@ -1905,11 +1905,11 @@ function renderBackup() {
       garminStatus(db, curPerson(), load(KEY.lastGarmin, null)).map((l) => muted(esc(l))).join("") +
       muted("Heart-rate data from your watch: the file made on your laptop (gym-log-garmin-....json). You check every activity before anything is saved.", "small") +
       '<button class="secondary" id="garminBtn">Choose a Garmin file</button>' +
-      '<input type="file" id="garminFile" accept=".json,application/json" style="display:none">') +
+      '<input type="file" id="garminFile" accept=".json,application/json" class="hide">') +
     box("Import a file",
       muted("A machines file adds machines and leaves your own settings alone. A full backup replaces what is on this phone.", "small") +
       '<button class="secondary" id="importBtn">Choose a file</button>' +
-      '<input type="file" id="importFile" accept=".json,application/json" style="display:none">');
+      '<input type="file" id="importFile" accept=".json,application/json" class="hide">');
   backupMsg = "";
 
   wire({
@@ -1926,7 +1926,7 @@ function renderBackup() {
 
 // The account box has its own screen, linked from Settings.
 function renderSignin() {
-  app.innerHTML = backBtn() + "<h2>Sign in</h2>" + accountBox();
+  app.innerHTML = subHead("Sign in") + accountBox();
   wire({ back: goBack });
   wireAccount();
 }

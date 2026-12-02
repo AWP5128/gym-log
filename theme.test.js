@@ -5,13 +5,13 @@ import { KEY } from "./storage.js";
 import { stackChart } from "./charts.js";
 
 const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
-const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
-const root = style.match(/:root \{([\s\S]*?)\n    \}/)[1];            // the colour table: every colour is light-dark(light, dark)
+const style = readFileSync(new URL("./style.css", import.meta.url), "utf8");   // the one style sheet
+const root = style.match(/:root \{([\s\S]*?)\n\}/)[1];            // the colour table: every colour is light-dark(light, dark)
 const rest = style.replace(root, "");
 const defined = new Set([...root.matchAll(/(--[a-z-]+):/g)].map((m) => m[1]));
 
 test("every colour variable the page uses is defined", () => {
-  const used = [...new Set([...html.matchAll(/var\((--[a-z-]+)\)/g)].map((m) => m[1]))];
+  const used = [...new Set([...(html + style).matchAll(/var\((--[a-z-]+)\)/g)].map((m) => m[1]))];
   const sources = ["app.js", "ui.js", "charts.js"].map((f) => readFileSync(new URL("./" + f, import.meta.url), "utf8")).join("\n");
   for (const name of new Set([...used, ...[...sources.matchAll(/var\((--[a-z-]+)\)/g)].map((m) => m[1])])) assert.ok(defined.has(name), name + " is not defined");
 });
@@ -31,11 +31,18 @@ test("light and dark are both given for every colour that differs, and the dark 
 test("the page reads the saved theme before it is drawn, from the same key the app writes", () => {
   assert.equal(KEY.theme, "gymlog.theme");
   assert.ok(html.includes('localStorage.getItem("' + KEY.theme + '")'));
-  assert.ok(html.indexOf("dataset.theme") < html.indexOf("<style>"));   // set before the styles load: no flash
+  assert.ok(html.indexOf("dataset.theme") < html.indexOf("style.css"));   // set before the styles load: no flash
 });
 
 test("screens and charts carry no fixed colours that would vanish on one theme", () => {
   for (const f of ["app.js", "ui.js"]) assert.doesNotMatch(readFileSync(new URL("./" + f, import.meta.url), "utf8"), /style="[^"]*color:#/, f);
   const svg = stackChart({ bars: [{ key: "a", label: "Mon", values: [2, 3], text: "5" }], colors: ["#111111", "#222222"] });
   assert.deepEqual([...new Set(svg.match(/#[0-9a-fA-F]{6}/g))].sort(), ["#111111", "#222222"]);   // only the series colours it was given
+});
+
+test("the page links the one style sheet and the screens use no fixed styling", () => {
+  assert.ok(html.includes('<link rel="stylesheet" href="style.css">'));
+  assert.ok(!html.includes("<style>"));
+  assert.ok(readFileSync(new URL("./sw.js", import.meta.url), "utf8").includes('"./style.css"'));
+  assert.ok(style.includes("--chip-pad") && style.includes("--row-pad") && style.includes("--tile-pad"));   // the size scale
 });
