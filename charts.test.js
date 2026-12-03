@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { axis, compact, stackChart, legend, rowBars } from "./charts.js";
+import { pairChart, axis, compact, stackChart, legend, rowBars } from "./charts.js";
 
 test("axis: a clean top and three ticks; whole numbers for counts", () => {
   assert.deepEqual(axis(0), { max: 1, ticks: [0, 0.5, 1] });
@@ -62,4 +62,21 @@ test("legend and rowBars: names, colours, widths scaled to the longest, text esc
   assert.ok(html.includes("width:25%"));
   assert.ok(html.includes("width:0%"));
   assert.equal(rowBars([]), '<div class="rows"></div>');
+});
+
+test("theme colours (CSS variables) are drawn as a style so they follow light and dark; plain colours stay attributes", () => {
+  const svg = stackChart({ bars: [{ key: "a", label: "Mon", values: [2, 3], text: "5" }], colors: ["var(--viz-1)", "#222222"], tap: false });
+  assert.ok(svg.includes('style="fill:var(--viz-1)"'));
+  assert.ok(svg.includes('fill="#222222"'));
+});
+
+test("pair chart: up to two bars in each slot, a left and a right axis, tappable bars, the picked one outlined", () => {
+  const slots = [{ key: "a", short: "Mon" }, { key: "b", short: "Tue" }];
+  const svg = pairChart({ slots, items: [{ values: [100, null], color: "var(--viz-1)", side: "L" }, { values: [1000, 2000], color: "var(--viz-7)", side: "R" }], picked: { key: "a", i: 1 } });
+  assert.equal((svg.match(/data-key=/g) ?? []).length, 3);   // the empty slot has no bar
+  assert.ok(svg.includes('text-anchor="start"'));            // right axis
+  assert.ok(svg.includes("stroke:var(--ink)"));
+  assert.equal(pairChart({ slots: [], items: [] }), "");
+  const one = pairChart({ slots, items: [{ values: [3, 6], color: "var(--viz-3)", side: "L", shared: true }, { values: [9, 12], color: "var(--viz-7)", side: "L", shared: true }] });
+  assert.equal((one.match(/text-anchor="end"/g) ?? []).length, 3);   // one shared axis: three ticks, drawn once
 });

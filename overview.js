@@ -2,13 +2,10 @@
 //   strength    legs, arms and abs days (one per type per day as in the reports)
 //   activities  every activity (strength, cardio, golf, walking), one per type per day
 //   walkKm      walking distance from the watch
-//   bests       exercises that set a new personal best in the period: the heaviest weight, and for the same weight the most reps,
-//               across all gyms (kg and lb compared in kg); the first set ever of an exercise is not a best; single limb sets,
-//               typed-in bests and sets with no weight are left out
+//   bests       personal best records set in the period, for every gym (pbs.js: two records per exercise, cardio and walking included)
 // Weeks run Monday to Sunday, as in the reports.
 import { viewReport, periodKey, periodRange, ukToday, ukDay, REPORT_PERIODS, PERIOD_LABEL } from "./reports.js";
-import { beats } from "./log.js";
-import { convert } from "./gym.js";
+import { pbCount } from "./pbs.js";
 import { typeName, whenText, lengthText } from "./garmin.js";
 
 export const OVERVIEW_PERIODS = REPORT_PERIODS.map((p) => [p, PERIOD_LABEL[p]]);
@@ -22,19 +19,7 @@ export function overview(db, period = "month", today = ukToday()) {
   const [from, to] = periodRange(key, period);
   const inRange = (t) => { const d = ukDay(t); return d >= from && d <= to; };
   const walkM = db.tables.garmin_activity.filter((g) => g.activityType === "walking" && g.start && inRange(g.start)).reduce((n, g) => n + (g.distanceM || 0), 0);
-  const sets = db.tables.logged_set
-    .filter((s) => !s.manual && Number.isFinite(s.weight) && Number.isFinite(s.reps) && (s.repsLeft === undefined || s.repsLeft === null))
-    .sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
-  const best = new Map();
-  const hit = new Set();
-  for (const s of sets) {
-    const now = { weight: convert(s.weight, s.unit ?? "kg", "kg"), reps: s.reps };
-    const before = best.get(s.exerciseId);
-    if (!beats(now, before)) continue;
-    best.set(s.exerciseId, now);
-    if (before && inRange(s.time)) hit.add(s.exerciseId);
-  }
-  return { strength: total(acts, STRENGTH), activities: total(acts), walkKm: walkM / 1000, bests: hit.size };
+  return { strength: total(acts, STRENGTH), activities: total(acts), walkKm: walkM / 1000, bests: pbCount(db, from, to) };
 }
 
 // "45.7 km" and "28.4 mi" for a distance in kilometres.

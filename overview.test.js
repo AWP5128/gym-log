@@ -40,7 +40,7 @@ test("walking adds up this month's walks only", () => {
   assert.equal(overview(db, "month", TODAY).walkKm, 6);
 });
 
-test("a personal best is a set that beats everything before it; the first set never counts", () => {
+test("a personal best is a day that beats everything before it; the first day never counts", () => {
   const db = empty();
   set(db, "press", "2026-11-20T10:00:00Z", 50, 8);    // first ever: not a best
   set(db, "press", "2026-12-01T10:00:00Z", 55, 5);    // heavier: a best this month
@@ -51,13 +51,13 @@ test("a personal best is a set that beats everything before it; the first set ne
   assert.equal(overview(db, "month", TODAY).bests, 1);
 });
 
-test("same weight with more reps is a best; kg and lb are compared in kg", () => {
+test("two records per exercise: the heaviest weight and the heaviest set; kg and lb are compared in kg", () => {
   const db = empty();
   set(db, "a", "2026-11-20T10:00:00Z", 40, 8);
-  set(db, "a", "2026-12-01T10:00:00Z", 40, 9);
+  set(db, "a", "2026-12-01T10:00:00Z", 40, 9);       // same weight, more reps: a bigger set only (1 record)
   set(db, "b", "2026-11-20T10:00:00Z", 100, 8, { unit: "lb" });
-  set(db, "b", "2026-12-01T10:00:00Z", 50, 8, { unit: "kg" });   // 50 kg beats 100 lb (45.4 kg)
-  assert.equal(overview(db, "month", TODAY).bests, 2);
+  set(db, "b", "2026-12-01T10:00:00Z", 50, 8, { unit: "kg" });   // 50 kg beats 100 lb (45.4 kg): heavier and a bigger set (2 records)
+  assert.equal(overview(db, "month", TODAY).bests, 3);
 });
 
 test("single limb sets, typed-in bests and sets with no weight are left out", () => {

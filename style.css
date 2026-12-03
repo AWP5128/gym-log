@@ -20,6 +20,21 @@
   --now: light-dark(#7c3aed, #a78bfa);
   --gold: light-dark(#b7791f, #f0b94d);
   --shadow: light-dark(0 1px 2px rgba(18, 32, 58, 0.06), none);
+  /* Chart palette: one set for every graph (checked for colour-blind readers in light and dark). Categories in fixed order, never cycled. */
+  --viz-1: light-dark(#257de0, #338ced);
+  --viz-2: light-dark(#f47230, #e76624);
+  --viz-3: light-dark(#00b894, #00a888);
+  --viz-4: light-dark(#f2a600, #d28e05);
+  --viz-5: light-dark(#ee7fac, #e24d8b);
+  --viz-6: light-dark(#008a17, #0aac23);
+  --viz-7: light-dark(#6a4ce2, #9887ef);
+  --viz-8: light-dark(#ec4647, #eb6263);
+  /* Heart-rate zones 1 to 5 as one blue, light to dark (not yet used by the heart-rate report). */
+  --zone-1: light-dark(#cfe0f7, #2a4a78);
+  --zone-2: light-dark(#9cc2f0, #3a68a8);
+  --zone-3: light-dark(#5c9be0, #4f87d1);
+  --zone-4: light-dark(#2c6fc4, #7aa9e6);
+  --zone-5: light-dark(#14438a, #b5d0f5);
   /* Sizes: one scale for every screen. Chip = a choice button; row = a tappable list line; tile = a figure box. */
   --chip-font: 1rem;
   --chip-pad: 10px 12px;
@@ -222,7 +237,7 @@ body.hastabs { padding-bottom: 88px; }
 .resume .tm { color: var(--ink); font-size: 1.3rem; font-weight: 700; }
 .resume button { margin: 0; padding: 8px 12px; border: 0; border-radius: 10px; background: var(--go); color: #fff; font-size: 0.95rem; font-weight: 700; }
 /* The Training screen: header and choices stay, the two lists scroll on their own. */
-body.ontrain { padding-bottom: 0; }
+body.ontrain, body.onpb { padding-bottom: 0; }
 .train { display: flex; flex-direction: column; height: calc(100dvh - 16px - 72px - env(safe-area-inset-bottom)); }
 .train .area { display: flex; flex-direction: column; min-height: 0; }
 .train .avail { flex: 1 1 0; }
@@ -258,3 +273,38 @@ body.ontrain { padding-bottom: 0; }
 .nowrap { white-space: nowrap; }
 .ruled { border-top: 1px solid var(--line); }
 .cardhead small { display: block; color: var(--sub); font-size: 0.9rem; }
+
+/* ---- Personal bests: the header, period, gym and tiles stay; the list under the chart scrolls on its own ---- */
+.pbs { display: flex; flex-direction: column; height: calc(100dvh - 16px - 72px - env(safe-area-inset-bottom)); }
+.pbs .scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 4px; border-top: 1px solid var(--line); margin-top: 8px; }
+.pbs .choices { margin-top: 8px; flex-wrap: nowrap; gap: 6px; }
+.pbs .choices button { flex: 1 1 0; padding: 8px 2px; font-size: 0.9rem; margin: 0; }
+.pbs .choices button.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+.pbs .repnav { margin: 6px 0 0; }
+.pbs select { flex: 1; min-width: 0; padding: 8px 10px; font-size: 0.95rem; margin: 0; }
+.pbs .choices button.allgyms { flex: none; padding: 8px 12px; }
+.pbtiles { display: grid; gap: 5px; margin-top: 8px; }
+.pbtiles button { margin: 0; color: var(--ink); padding: 6px 2px; border-radius: 12px; text-align: center; line-height: 1.15; }
+.pbtiles b { display: block; font-size: 1.3rem; }
+.pbtiles span { display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--sub); font-size: 0.66rem; }
+.pbtiles i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+.pbtiles button.active { background: var(--blue-soft); border: 2px solid var(--blue); color: var(--ink); }
+.pbtiles button.active span { color: var(--blue-ink); }
+.pbs .note { margin: 3px 0 0; color: var(--sub); font-size: 0.8rem; }
+.pbs .readout { margin-top: 6px; padding: 7px 12px; min-height: 58px; border: 1px solid var(--line); border-radius: 12px; background: var(--tile); }
+.pbs .readout small { display: block; color: var(--sub); }
+.pbs .readout b { font-size: 1.15rem; color: var(--gold); }
+.pbs .rec { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); }
+.pbs .rec .d { color: var(--sub); font-size: 0.85rem; }
+.pbs .rec .v { font-weight: 700; color: var(--gold); text-align: right; }
+.pbs .rec .p { color: var(--sub); font-size: 0.78rem; text-align: right; font-weight: 400; }
+.pbs .sub { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; color: var(--ink); }
+.pbs .sub span { color: var(--sub); font-weight: 400; font-size: 0.8rem; }
+.pbs button.item { padding: 8px 12px; font-size: 1rem; }
+.pbs button.item .r1 { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.pbs button.item .n { font-weight: 700; color: var(--gold); white-space: nowrap; }
+.pbs button.item small { margin-top: 2px; font-size: 0.8rem; }
+.pbs .pill { margin-left: 5px; padding: 2px 6px; border-radius: 6px; background: var(--blue-soft); color: var(--blue-ink); font-size: 0.68rem; font-weight: 700; white-space: nowrap; }
+.pbs .pill.out { background: var(--green-soft); color: var(--green); }
+.pbs .pill.limb { background: var(--tile); color: var(--gold); }
+.pbs .chartbox { margin-top: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }

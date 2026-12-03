@@ -37,8 +37,9 @@ import { runSync, describeSync } from "./syncglue.js";
 import { makeRemote } from "./remote.js";
 import { makeAuth, loadClient } from "./auth.js";
 import { readFile } from "./garminfile.js";
-import { REPORT_PERIODS, PERIOD_LABEL, CHILD, ACTIVITY_TYPES, LB_PER_KG, periodKey, periodRange, shiftKey, ukToday, firstDay, viewReport, zoneRows, hms, weightText, filterCount, muscleList } from "./reports.js";
-import { stackChart, legend, rowBars, compact } from "./charts.js";
+import { REPORT_PERIODS, PERIOD_LABEL, CHILD, ACTIVITY_TYPES, LB_PER_KG, periodKey, periodRange, periodLabel, shiftKey, ukToday, firstDay, viewReport, zoneRows, hms, weightText, filterCount, muscleList } from "./reports.js";
+import { stackChart, pairChart, legend, rowBars, compact } from "./charts.js";
+import { pbGroups, pbRecords, pbFirstDay, pbBuckets, mergeGroups, slotBest, recordText, chartValue, kgText, PB_CATS, PB_KINDS } from "./pbs.js";
 import { dedupe, matchActivities, importActivities, garminStatus, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
 import {
   $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, subHead, wire, addItems, addChoices, sendFile, formHtml, bindForm, blocks, tabsHtml, icon,
@@ -266,19 +267,19 @@ document.addEventListener("visibilitychange", tick);
 // Where each screen's Back button (and the phone's back gesture) goes.
 const BACK = {
   setup: "start", edit: "setup", exercise: "start", pick: "exercise",
-  backup: "settings", signin: "settings", garmin: "backup", reports: "home", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
+  backup: "settings", signin: "settings", garmin: "backup", reports: "home", pb: "pbs", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
 };
 const SCREENS = {
   start: renderStart, exercise: renderExercise, pick: renderPick, setup: renderSetup,
   home: renderHome, activities: renderActivities, settings: renderSettings,
-  edit: renderEdit, backup: renderBackup, signin: renderSignin, garmin: renderGarmin, reports: renderReports, report: renderReport,
+  edit: renderEdit, backup: renderBackup, signin: renderSignin, garmin: renderGarmin, reports: renderReports, report: renderReport, pbs: renderPbs, pb: renderPb,
   gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet,
 };
 
 // The screens that show the bottom tabs, and where each tab goes.
 // Every screen shows the tabs; a deeper screen lights the tab it belongs to.
 const TAB_OF = {
-  home: "home", start: "train", exercise: "train", pick: "train", activities: "activities", reports: "progress", report: "progress",
+  home: "home", start: "train", exercise: "train", pick: "train", activities: "activities", reports: "progress", report: "progress", pbs: "progress", pb: "progress",
   settings: "settings", setup: "settings", edit: "settings", backup: "settings", signin: "settings", garmin: "settings",
   gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings",
 };
@@ -291,6 +292,7 @@ function render() {
   const tab = TAB_OF[screen];
   document.body.classList.toggle("hastabs", !!tab);
   document.body.classList.toggle("ontrain", screen === "start");
+  document.body.classList.toggle("onpb", screen === "pbs" || screen === "pb");
   if (!tab) return;
   app.insertAdjacentHTML("beforeend", tabsHtml(tab));
   document.querySelectorAll("#tabs button").forEach((b) => { b.onclick = () => { if (screen === "exercise" || screen === "pick") panels = []; if (screen !== TAB_GO[b.dataset.tab]) go(TAB_GO[b.dataset.tab]); }; });
@@ -305,7 +307,7 @@ function go(name) {
 
 function goBack() {
   if (screen === "exercise") panels = [];
-  go(screen === "report" ? repFrom : BACK[screen]);
+  go(screen === "report" ? repFrom : screen === "pbs" ? (pbFrom === "home" ? "home" : "reports") : BACK[screen]);
 }
 
 // The phone's back button or gesture steps back one screen instead of closing the app.
@@ -346,7 +348,7 @@ function renderHome() {
       .map(([label, ic, val, sub], i) => '<button class="tile" id="stat' + i + '">' + ic + '<span class="cap">' + label + '</span><span class="val">' + val + '</span><small>' + sub + "</small></button>").join("") + "</div>";
   tiles.forEach(([, , to], i) => { if (to) $("nav" + i).onclick = () => go(to); });
   TILE_TYPES.forEach((types, i) => { $("stat" + i).onclick = () => drill(types); });
-  $("stat3").onclick = () => go("reports");   // Personal bests: its own screen is still to be designed
+  $("stat3").onclick = () => openPbs("home");
   L.bind();
   wire({ resume: () => { showMore = false; listKind = null; go("start"); } });
   $("gymSel").onchange = (ev) => { listKind = null; chooseGym(ev.target.value); render(); };
@@ -1697,6 +1699,143 @@ async function importFile(ev) {
   render();
 }
 
+// ---------- Personal bests ----------
+// Two screens (Awp, 3 Dec): the list of exercises with a chart of the records broken in the period, and one exercise with its own chart.
+// Both share the period (the Home period, or All), the gym (All gyms or one) and the colours; pbs.js does the sums. Home counts every gym.
+const PB_COLOR = { machine: "var(--viz-1)", weights: "var(--viz-4)", body: "var(--viz-3)", cardio: "var(--viz-2)" };
+const PB_SECOND = "var(--viz-7)";   // the second kind of record of an exercise
+const PB_NOTE = { machine: "weight and set records", weights: "weight and set records", body: "reps in a set and in a session", cardio: "speed, watts and walks" };
+let pbAll = false;      // the All chip (Home has no All yet; to be added there later)
+let pbGym = "all";      // a gym id, or "all"
+let pbCat = "all";      // the tile chosen on the list
+let pbKind = "all";     // the tile chosen on one exercise
+let pbOpen = null;      // the exercise opened: { exerciseId, limb }
+let pbPick = null;      // the bar tapped: { key, i }
+let pbFrom = "home";    // where Back from the list goes: Home or Progress
+
+function openPbs(from) {
+  pbFrom = from; pbAll = false; pbGym = "all"; pbCat = "all";
+  usePeriod(overviewPeriod, periodKey(ukToday(), overviewPeriod));
+  go("pbs");
+}
+
+function pbView() {
+  const groups = pbGroups(db), today = ukToday(), first = pbFirstDay(groups);
+  const period = pbAll ? "all" : repPeriod, key = pbAll ? "all" : repKey;
+  const [from, to] = pbAll ? [first ?? today, today] : periodRange(key, period);
+  return { groups, today, first, period, key, from, to, slots: pbBuckets(period, key, first, today) };
+}
+
+// Period chips and arrows, shared by both screens.
+function pbPeriodBar(L, v) {
+  const atEnd = pbAll || repKey >= periodKey(v.today, repPeriod);
+  const atStart = pbAll || !v.first || repKey <= periodKey(v.first, repPeriod);
+  return L.chips("pbPeriods", [...REPORT_PERIODS.map((p) => [PERIOD_LABEL[p], !pbAll && p === repPeriod, () => { pbAll = false; pbPick = null; setRepPeriod(p); }]), ["All", pbAll, () => { pbAll = true; pbPick = null; render(); }]]) +
+    '<div class="repnav"><button id="pbPrev" aria-label="Earlier"' + (atStart ? " disabled" : "") + '>&lsaquo;</button><b>' + esc(pbAll ? "All time" : periodLabel(repKey, repPeriod)) +
+    '</b><button id="pbNext" aria-label="Later"' + (atEnd ? " disabled" : "") + ">&rsaquo;</button></div>";
+}
+function pbPeriodWire() {
+  wire({
+    back: goBack,
+    pbPrev: () => { repKey = shiftKey(repKey, repPeriod, -1); pbPick = null; render(); },
+    pbNext: () => { repKey = shiftKey(repKey, repPeriod, 1); pbPick = null; render(); },
+  });
+}
+// The All gyms button and the gym list; gyms is [[id, name, count]].
+function pbGymBar(gymList) {
+  const name = (id) => (id === "all" ? "Choose a gym…" : esc(gymList.find(([g]) => g === id)[1]) + " (" + gymList.find(([g]) => g === id)[2] + ")");
+  return '<div class="choices"><button id="pbAllGyms" class="allgyms' + (pbGym === "all" ? " active" : "") + '">All gyms</button>' +
+    selectHtml("pbGym", optionsHtml(["all", ...gymList.map(([id]) => id)].filter((id) => id !== "all" || pbGym === "all"), pbGym, name)) + "</div>";
+}
+function pbGymWire() {
+  $("pbAllGyms").onclick = () => { pbGym = "all"; pbPick = null; render(); };
+  $("pbGym").onchange = (ev) => { pbGym = ev.target.value; pbPick = null; render(); };
+}
+const pbTiles = (tiles, chosen) =>
+  '<div class="pbtiles" style="grid-template-columns:repeat(' + tiles.length + ',1fr)">' +
+  tiles.map(([id, label, n, color]) => '<button data-pbtile="' + id + '"' + (id === chosen ? ' class="active"' : "") + "><b>" + n + "</b><span>" + (color ? '<i style="background:' + color + '"></i>' : "") + esc(label) + "</span></button>").join("") + "</div>";
+const pbTileWire = (set) => document.querySelectorAll("[data-pbtile]").forEach((b) => { b.onclick = () => { set(b.dataset.pbtile); pbPick = null; render(); }; });
+const pbNames = (groups) => [...new Map(groups.filter((g) => g.gymId).map((g) => [g.gymId, g.gymName])).entries()];
+
+function renderPbs() {
+  const L = blocks(), v = pbView();
+  const recs = pbRecords(v.groups, v.from, v.to, pbGym === "all" ? null : pbGym);
+  const count = (c) => recs.filter((r) => r.group.cat === c).length;
+  const cats = pbCat === "all" ? PB_CATS : PB_CATS.filter(([c]) => c === pbCat);
+  const bars = v.slots.map((s) => {
+    const inSlot = recs.filter((r) => r.d >= s.from && r.d <= s.to);
+    const values = cats.map(([c]) => inSlot.filter((r) => r.group.cat === c).length);
+    return { key: s.key, label: s.short, values, text: String(values.reduce((n, x) => n + x, 0)) };
+  });
+  const gymList = pbNames(v.groups).map(([id, name]) => [id, name, pbRecords(v.groups, v.from, v.to, id).filter((r) => r.group.gymId === id).length]);
+  const tiles = [["all", "All", recs.length, null], ...PB_CATS.map(([c, label]) => [c, label, count(c), PB_COLOR[c]])];
+  const rowsOf = (cat) => {
+    const byEx = new Map();
+    for (const r of recs.filter((x) => x.group.cat === cat)) {
+      const k = r.group.exerciseId + "|" + r.group.limb;
+      byEx.set(k, [...(byEx.get(k) ?? []), r]);
+    }
+    return [...byEx.values()].sort((a, b) => a[0].group.name.localeCompare(b[0].group.name)).map((rs) => {
+      const g = rs[0].group, gymsHere = [...new Set(rs.map((r) => r.group.gymName).filter(Boolean))];
+      const pill = (g.limb ? '<span class="pill limb">Single limb</span>' : "") + (g.walk ? '<span class="pill out">Outdoors</span>' : gymsHere.length > 1 ? '<span class="pill">' + gymsHere.length + " gyms</span>" : gymsHere.length ? '<span class="pill">' + esc(gymsHere[0]) + "</span>" : "");
+      const small = gymsHere.length > 1 ? gymsHere.map((n) => esc(n) + " " + rs.filter((r) => r.group.gymName === n).length).join(" · ")
+        : [...new Set(rs.map((r) => r.kind))].map((k) => PB_KINDS[k].name + " " + recordText(k, rs.find((r) => r.kind === k).v, true)).join(" · ");
+      return ['<div class="r1"><span><b>' + esc(g.name) + "</b>" + pill + '</span><span><span class="n">' + rs.length + (rs.length === 1 ? " record" : " records") + "</span> &rsaquo;</span></div><small>" + small + "</small>",
+        () => { pbOpen = { exerciseId: g.exerciseId, limb: g.limb }; pbKind = "all"; pbPick = null; go("pb"); }];
+    });
+  };
+  const sections = cats.map(([c, label]) => { const rows = rowsOf(c); return rows.length ? '<div class="sub">' + label + "<span>" + PB_NOTE[c] + "</span></div>" + L.items("pbList_" + c, rows) : ""; }).join("");
+  app.innerHTML = '<div class="pbs">' + subHead("Personal bests", pbFrom === "home" ? "Home" : "Progress") + pbPeriodBar(L, v) + pbGymBar(gymList) +
+    (pbGym !== "all" ? '<div class="note">Machines and cardio for ' + esc(gymList.find(([id]) => id === pbGym)?.[1] ?? "") + " only. Home counts every gym.</div>" : "") +
+    pbTiles(tiles, pbCat) +
+    (recs.length ? '<div class="chartbox">' + stackChart({ bars, colors: cats.map(([c]) => PB_COLOR[c]), integer: true, tap: false, name: "New records per " + CHILD_WORD(v.period) }) + "</div>" + muted("New records per " + CHILD_WORD(v.period), "small") : muted("No new personal bests in this period.")) +
+    '<div class="scroll">' + (sections || "") + "</div></div>";
+  L.bind(); pbPeriodWire(); pbGymWire(); pbTileWire((id) => { pbCat = id; });
+}
+const CHILD_WORD = (period) => (period === "all" ? "year" : CHILD[period]);
+
+function renderPb() {
+  const L = blocks(), v = pbView();
+  const sibs = v.groups.filter((g) => g.exerciseId === pbOpen.exerciseId && g.limb === pbOpen.limb);
+  const several = sibs.length > 1 && sibs.some((s) => s.gymId);
+  const g = several ? (pbGym === "all" ? mergeGroups(sibs) : sibs.find((s) => s.gymId === pbGym) ?? mergeGroups(sibs)) : sibs[0];
+  const inRange = (r) => r.d >= v.from && r.d <= v.to;
+  if (!g.series.some((s) => s.kind === pbKind)) pbKind = "all";
+  const shown = pbKind === "all" ? g.series : g.series.filter((s) => s.kind === pbKind);
+  const colorOf = (s) => (g.series.indexOf(s) ? PB_SECOND : PB_COLOR[g.cat]);
+  const items = shown.map((s, j) => ({
+    values: v.slots.map((sl) => { const b = slotBest(s, sl); return b ? chartValue(s.kind, b.v) : null; }),
+    color: colorOf(s), side: shown.length > 1 && g.cat !== "body" && j === 1 ? "R" : "L", shared: g.cat === "body",
+  }));
+  const has = (sl, j) => items[j].values[v.slots.indexOf(sl)] !== null;
+  if (!pbPick || pbPick.i >= shown.length || !v.slots.some((sl) => sl.key === pbPick.key && has(sl, pbPick.i))) {
+    pbPick = null;
+    for (const sl of [...v.slots].reverse()) { const j = shown.findIndex((_, k) => has(sl, k)); if (j >= 0) { pbPick = { key: sl.key, i: j }; break; } }
+  }
+  const tiles = [["all", "All", g.series.reduce((n, s) => n + s.recs.filter(inRange).length, 0), null], ...g.series.map((s) => [s.kind, PB_KINDS[s.kind].name, s.recs.filter(inRange).length, colorOf(s)])];
+  const gymList = several ? sibs.map((s) => [s.gymId, s.gymName, s.series.reduce((n, x) => n + x.recs.filter(inRange).length, 0)]) : [];
+  const withGym = (r) => (r.gymName ? " · " + esc(r.gymName) : "");
+  const volume = (r) => (r.kg ? " = " + kgText(r.kg, true) + " × " + r.reps : "");
+  let readout = "";
+  if (pbPick) {
+    const s = shown[pbPick.i], b = slotBest(s, v.slots.find((sl) => sl.key === pbPick.key));
+    readout = '<div class="readout"><small>' + esc(periodLabel(b.d, "day")) + withGym(b) + " · New record: " + s.name + "</small><b>" + esc(recordText(s.kind, b.v)) + "</b>" + esc(volume(b)) +
+      "<small>was " + esc(recordText(s.kind, b.prev, true)) + (b.n > 1 ? " · best of " + b.n + " records this " + CHILD_WORD(v.period) : "") + "</small></div>";
+  } else readout = muted("No personal bests for this choice in this period.");
+  const all = shown.flatMap((s) => s.recs.filter(inRange).map((r) => ({ ...r, s }))).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0));
+  const tag = (g.limb ? '<span class="pill limb">Single limb</span>' : "") + (g.walk ? '<span class="pill out">Outdoors</span>' : g.merged ? '<span class="pill out">All gyms</span>' : g.gymName ? '<span class="pill">' + esc(g.gymName) + "</span>" : '<span class="pill out">All gyms</span>');
+  app.innerHTML = '<div class="pbs">' + subHead(g.name, "Personal bests") + '<div class="mt8">' + tag + '<span class="pill">' + PB_CATS.find(([c]) => c === g.cat)[1] + "</span></div>" +
+    pbPeriodBar(L, v) + (several ? pbGymBar(gymList) : "") + pbTiles(tiles, pbKind) +
+    (items.some((x) => x.values.some((n) => n !== null)) ? '<div class="chartbox">' + pairChart({ slots: v.slots.map((sl) => ({ key: sl.key, short: sl.short })), items, picked: pbPick, name: "Personal bests of " + g.name }) + "</div>" : "") + readout +
+    '<div class="scroll"><div class="sub">Best now</div>' +
+    shown.map((s) => '<div class="rec"><span class="d">' + s.name + '</span><span class="v">' + esc(recordText(s.kind, s.best, true)) + "</span></div>").join("") +
+    '<div class="sub">Records ' + (pbAll ? "so far" : PERIOD_WORDS[repPeriod]) + "<span>" + all.length + "</span></div>" +
+    (all.length ? all.map((r) => '<div class="rec"><span class="d">' + esc(periodLabel(r.d, "day")) + " · " + r.s.name + withGym(r) + '</span><span><div class="v">' + esc(recordText(r.s.kind, r.v)) + "</div><div class=\"p\">was " + esc(recordText(r.s.kind, r.prev, true)) + esc(volume(r)) + "</div></span></div>").join("") : muted("No new record in this period.")) +
+    "</div></div>";
+  L.bind(); pbPeriodWire(); if (several) pbGymWire(); pbTileWire((id) => { pbKind = id; });
+  document.querySelectorAll("svg [data-key]").forEach((el) => { el.onclick = () => { pbPick = { key: el.dataset.key, i: Number(el.dataset.i) }; render(); }; });
+}
+
 // ---------- Garmin import (step 80) ----------
 // The chosen file is matched to the logged workouts and shown as a list; nothing is saved until "Save". gar.rows: { p, choice }.
 let gar = { rows: [], dropped: 0 };
@@ -1821,8 +1960,10 @@ function renderReports() {
     heart: () => (v.data.zones ? hms(v.data.zones.durationS) + " with heart rate" : "No heart-rate data"),
   };
   const L = blocks();
+  const wk = periodRange(periodKey(ukToday(), "week"), "week"), pbWeek = pbRecords(pbGroups(db), wk[0], wk[1]).length;
   app.innerHTML = headTop("Progress") +
-    L.items("repList", REPORTS.map(([id, label]) => ["<b>" + label + "</b><small>This week: " + esc(sum[id]()) + "</small>", () => { repTab = id; repFrom = "reports"; repOpen = false; go("report"); }]));
+    L.items("repList", [...REPORTS.map(([id, label]) => ["<b>" + label + "</b><small>This week: " + esc(sum[id]()) + "</small>", () => { repTab = id; repFrom = "reports"; repOpen = false; go("report"); }]),
+      ["<b>Personal bests</b><small>This week: " + pbWeek + (pbWeek === 1 ? " record" : " records") + "</small>", () => openPbs("reports")]]);
   L.bind();
 }
 
