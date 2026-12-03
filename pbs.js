@@ -197,3 +197,64 @@ export function slotBest(s, slot) {
   const rs = s.recs.filter((r) => r.d >= slot.from && r.d <= slot.to);
   return rs.length ? { ...rs.reduce((a, b) => (b.v > a.v ? b : a)), n: rs.length } : null;
 }
+
+// ---------- The logging card ----------
+// The card shows the same records as the Personal bests screen. A machine or cardio machine shows this gym's records; weights show the best
+// across all gyms; a single limb set has its own records. A typed-in best (manual, in the exercise's unit) is a floor for weight and set.
+export const CARD_NAMES = { weight: "Weight", total: "Set", setreps: "Reps in a set", sessreps: "Reps in a session", speed: "Speed", watts: "Watts" };
+const NEW_NAMES = { weight: "weight", total: "set", setreps: "reps in a set", sessreps: "reps in a session", speed: "speed", watts: "watts" };
+
+// The group of records an exercise logs into at a gym (null when it has none yet).
+export const pbCardGroup = (groups, exerciseId, gymId, limb = false) =>
+  groups.find((g) => !g.walk && g.exerciseId === exerciseId && g.limb === limb && (g.gymId === null || g.gymId === gymId)) ?? null;
+
+const manualKg = (manual, unit) => (manual && finite(manual.weight) && manual.weight > 0 ? round4(convert(manual.weight, unit ?? "kg", "kg")) : null);
+const bestPt = (s) => s.pts.find((p) => p.v === s.best) ?? s.pts[s.pts.length - 1];
+
+// The lines of bests for the card: [{ kind, name, text }], in the order of the screen. showWatts false leaves watts out.
+export function cardBests(group, manual = null, unit = "kg", showWatts = true) {
+  const mk = manualKg(manual, unit);
+  const lines = [];
+  const kinds = group ? group.series.map((s) => s.kind) : mk !== null ? ["weight", "total"] : [];
+  for (const kind of kinds) {
+    const s = group?.series.find((x) => x.kind === kind);
+    if (kind === "watts" && !showWatts) continue;
+    let text;
+    if (kind === "weight") text = kgText(Math.max(s?.best ?? 0, mk ?? 0));
+    else if (kind === "total") {
+      const pt = s ? bestPt(s) : null;
+      const mv = mk !== null ? mk * (manual.reps ?? 0) : 0;
+      text = pt && pt.v >= mv ? kgText(pt.kg, true) + " x " + pt.reps : mk !== null ? kgText(mk, true) + (manual.reps > 0 ? " x " + manual.reps : "") : "";
+    } else text = recordText(kind, s.best);
+    if (text) lines.push({ kind, name: CARD_NAMES[kind], text });
+  }
+  return lines;
+}
+
+// Which records a set (or cardio entry) beats, judged BEFORE it is saved: the kinds, e.g. ["weight", "total"]. candidate is { kg, reps } for
+// weights, { reps } for bodyweight and { speed, watts } for cardio; today is the day (YYYY-MM-DD). The first day ever of a series is a start line,
+// not a record (a typed-in best counts as an earlier day for weight and set).
+export function newBests(group, candidate, today, manual = null, unit = "kg") {
+  const mk = manualKg(manual, unit);
+  const series = group ? group.series : mk !== null ? [{ kind: "weight", pts: [] }, { kind: "total", pts: [] }] : [];
+  const out = [];
+  for (const s of series) {
+    const early = s.pts.filter((p) => p.d < today), all = s.pts;
+    const top = (list) => Math.max(0, ...list.map((p) => p.v));
+    const floor = s.kind === "weight" ? mk ?? 0 : s.kind === "total" ? (mk ?? 0) * (manual?.reps ?? 0) : 0;
+    const hasPrior = early.length > 0 || ((s.kind === "weight" || s.kind === "total") && mk !== null);
+    let value = null, before = 0;
+    if (s.kind === "weight") { value = candidate.kg; before = Math.max(top(all), floor); }
+    else if (s.kind === "total") { value = candidate.kg * candidate.reps; before = Math.max(top(all), floor); }
+    else if (s.kind === "setreps") { value = candidate.reps; before = top(all); }
+    else if (s.kind === "sessreps") { value = (all.find((p) => p.d === today)?.v ?? 0) + candidate.reps; before = top(early); }
+    else if (s.kind === "speed") { value = candidate.speed; before = top(all); }
+    else if (s.kind === "watts") { value = candidate.watts; before = top(all); }
+    if (hasPrior && finite(value) && value > before + 1e-9) out.push(s.kind);
+  }
+  return out;
+}
+
+// "New best weight", "New best reps in a session": the lines shown after logging.
+export const newBestLines = (kinds) => kinds.map((k) => "New best " + NEW_NAMES[k]);
+export const localDayOf = localDay;

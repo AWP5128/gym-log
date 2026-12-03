@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   toMetres, fromMetres, describeDistance, makeMinutes, splitMinutes, describeTime, speedKmh, describeSpeed, describeWatts,
-  makeCardioSet, todaysEntries, describeEntry, entryBoxes, cardioBests, newCardioBests, bestLines, newBestLines, isCardioSet,
+  makeCardioSet, todaysEntries, describeEntry, entryBoxes, isCardioSet,
   clockText, startFromText, endOf, chooseDuration, chooseStart, setSpeed,
 } from "./cardio.js";
 import { startWorkout, runMachines, machineStart, machineElapsed, cleanWorkout } from "./timer.js";
@@ -62,30 +62,6 @@ test("an entry keeps metres, and watts only when given", () => {
   const bare = { exerciseId: "x", time: a.time, minutes: 30, distance: 12500, watts: 150 };   // an entry from before step 33
   assert.equal(describeEntry(bare, "km"), "30 min · 12.50 km (7.77 mi) · 25.00 km/h (15.53 mph) · 150 W");
   assert.deepEqual(entryBoxes(bare, "km"), { min: 30, sec: 0, distance: 12.5, watts: 150 });
-});
-
-test("bests are per machine: speed and watts, best here and best ever", () => {
-  const now = at("2026-11-14T12:00:00Z");
-  const e = (id, gym, min, km, w, day) => makeCardioSet({ exerciseId: id, minutes: min, distance: km, unit: "km", watts: w, gymId: gym, now: at("2026-11-" + day + "T09:00:00Z") });
-  const all = [e("stationary-bike", "main", 30, 12, 140, "01"), e("stationary-bike", "other", 30, 15, undefined, "02"), e("cross-trainer", "main", 30, 20, 300, "03")];
-  const b = cardioBests(all, "stationary-bike", "main");
-  assert.equal(b.gym.speed, 24);
-  assert.equal(b.ever.speed, 30);
-  assert.equal(b.gym.watts, 140);
-  assert.equal(b.ever.watts, 140);   // the cross trainer's 300 W never counts for the bike
-  assert.deepEqual(cardioBests(all, "rowing-machine", "main"), { gym: { speed: null, watts: null }, ever: { speed: null, watts: null } });
-  // new entries
-  const fast = e("stationary-bike", "main", 30, 16, 120, "04");
-  assert.deepEqual(newCardioBests(b, fast), { speed: "ever", watts: null });
-  const hereOnly = e("stationary-bike", "main", 30, 13, 160, "04");
-  assert.deepEqual(newCardioBests(b, hereOnly), { speed: "gym", watts: "ever" });
-  const none = e("stationary-bike", "main", 30, 10, undefined, "04");
-  assert.deepEqual(newCardioBests(b, none), { speed: null, watts: null });
-  // the very first entry never counts
-  assert.deepEqual(newCardioBests(cardioBests([], "stationary-bike", "main"), fast), { speed: null, watts: null });
-  assert.deepEqual(newBestLines({ speed: "ever", watts: "gym" }), ["New best speed ever", "New best watts here"]);
-  assert.deepEqual(bestLines(b).map((l) => l[0]), ["Best speed here", "Best speed ever", "Best watts here and ever"]);
-  assert.deepEqual(bestLines(b, false).map((l) => l[0]), ["Best speed here", "Best speed ever"]);
 });
 
 test("today's entries and Undo", () => {
@@ -241,6 +217,5 @@ test("an entry can be made without a distance: no speed, no best, no distance sa
   assert.equal("distance" in e, false);
   assert.equal(setSpeed(e), null);
   assert.equal(describeEntry(e, "km").includes("km"), false);
-  assert.deepEqual(newCardioBests({ gym: { speed: 20, watts: null }, ever: { speed: 20, watts: null } }, e), { speed: null, watts: null });
   assert.equal(entryBoxes(e, "km").distance, "");
 });

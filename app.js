@@ -5,7 +5,7 @@ import { toNumber, manualPb } from "./settings.js";
 import { configOf, globalDefaultsOf, effectiveConfigOf, warmupRepsOf, ownWarmupRepsOf, savedExtraOf } from "./defaults.js";
 import {
   makeSet, isLimbSet, setText, todaysSets, defaultsFor, removeLastSet, weightOptions, setsForGym, setsForExercise,
-  isDoneToday, markDone, unmarkDone, personalBests, hasGymBest, describeBest, weightCaption, newBestLevel, idsWithHistory,
+  isDoneToday, markDone, unmarkDone, weightCaption, idsWithHistory,
 } from "./log.js";
 import {
   formatTime, workoutHasSets, startWorkout, isRunning, workoutElapsed, machineElapsed, machineStart, isStopped, stopMachine, restartMachine,
@@ -14,11 +14,11 @@ import {
 import { hasExtras, extraOptions, totalWeight, splitForFrom } from "./extras.js";
 import {
   isCardio, isCardioSet, makeCardioSet, todaysEntries, describeEntry, entryBoxes, makeMinutes, splitMinutes, describeTime,
-  cardioBests, newCardioBests, bestLines, newBestLines, clockText, chooseDuration, chooseStart, endOf,
+  setSpeed, clockText, chooseDuration, chooseStart, endOf,
 } from "./cardio.js";
 import { buildPins, addPin, removePin, hasPins } from "./stacks.js";
 import {
-  exerciseList, stepChoices, defaultStep, TYPES, typeInfoOf, WEIGHT_SET_TYPES, setIdFor, UNITS, GYM_DISTANCE_UNITS, DISTANCE_UNITS, unitsFor, visibleEntries, hiddenEntries, hideItem, restoreItem,
+  exerciseList, convert, stepChoices, defaultStep, TYPES, typeInfoOf, WEIGHT_SET_TYPES, setIdFor, UNITS, GYM_DISTANCE_UNITS, DISTANCE_UNITS, unitsFor, visibleEntries, hiddenEntries, hideItem, restoreItem,
   setDefaultUnit, addItem, updateItem, editItem, checkName, LIST_KINDS, listKindOf, listDefaultOf, setListDefault, kindCounts, chooseListKind, entriesOfKind, kindCountsOfEntries, isSmallList, commonFirst, hideWeightSet, restoreWeightSet, isSetHidden, hiddenSetIds, weightSetUsers, setWeightSetUnit, updateWeightSet, dumbbellWeights,
 } from "./gym.js";
 import {
@@ -39,7 +39,7 @@ import { makeAuth, loadClient } from "./auth.js";
 import { readFile } from "./garminfile.js";
 import { REPORT_PERIODS, PERIOD_LABEL, CHILD, ACTIVITY_TYPES, LB_PER_KG, periodKey, periodRange, periodLabel, shiftKey, ukToday, firstDay, viewReport, zoneRows, hms, weightText, filterCount, muscleList } from "./reports.js";
 import { stackChart, pairChart, legend, rowBars, compact } from "./charts.js";
-import { pbGroups, pbRecords, pbFirstDay, pbBuckets, mergeGroups, slotBest, recordText, chartValue, kgText, PB_CATS, PB_KINDS } from "./pbs.js";
+import { pbGroups, pbCardGroup, cardBests, newBests, newBestLines, localDayOf, pbRecords, pbFirstDay, pbBuckets, mergeGroups, slotBest, recordText, chartValue, kgText, PB_CATS, PB_KINDS } from "./pbs.js";
 import { dedupe, matchActivities, importActivities, garminStatus, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
 import {
   $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, subHead, wire, addItems, addChoices, sendFile, formHtml, bindForm, blocks, tabsHtml, icon,
@@ -509,25 +509,31 @@ function openExercise(e) {
 const extraSelectHtml = (id, e, chosen) =>
   selectHtml(id, '<option value="0">None</option>' + optionsHtml(extraOptions(e), chosen, (x) => "+" + x + " " + e.unit));
 
-// The personal bests for an exercise at the current gym: a machine shows the best here and the best ever
-// (one line when they are the same), free weights show the best ever only. All logged sets count, from every gym.
-const bestsFor = (e) => personalBests(sets.filter((s) => !isLimbSet(s)), e, curGym(), manualPb(myConfig(e.id)));
+// The personal bests card (pbs.js, the same records as the Personal bests screen): a machine shows this gym's, weights the best of every gym,
+// bodyweight the best set and session, a single limb its own. A typed-in best is a floor for weight and set. Groups are worked out again only when the saved tables change.
+let cardCache = { db: null, groups: [] };
+const cardGroups = () => {
+  if (cardCache.db !== db) cardCache = { db, groups: db ? pbGroups(db) : [] };
+  return cardCache.groups;
+};
+const BEST_LABEL = { machine: "Best here", weights: "Best (all gyms)", body: "Best", cardio: "Best here" };
 
-// The personal bests line under the notes (free weights show the best ever only; a time exercise has none).
-function bestsText(e) {
+// The bests line(s) under the notes (a time exercise has none).
+function bestsText(e, limb = false) {
   if (e.kind === "time") return "";
-  const b = bestsFor(e);
-  const item = (label, best) => label + " <b>" + esc(describeBest(best, e.unit)) + "</b>";
-  const same = b.gym && b.ever && b.gym.weight === b.ever.weight && b.gym.reps === b.ever.reps;
-  return b.ever === null ? "No personal best yet"
-    : !hasGymBest(e) ? item("Best ever", b.ever)
-    : same ? item("Best here and ever", b.ever)
-    : item("Best here", b.gym) + " &middot; " + item("ever", b.ever);
+  const g = pbCardGroup(cardGroups(), e.id, curGym(), limb);
+  const lines = cardBests(g, manualPb(myConfig(e.id)), e.unit);
+  if (!lines.length) return "No personal best yet";
+  return esc(BEST_LABEL[g?.cat ?? "machine"]) + ": " + lines.map((l) => esc(l.name) + " <b>" + esc(l.text) + "</b>").join(" &middot; ");
 }
 
-// Shown under the Log set button after a set that broke a best. p.pb is "ever", "gym" or nothing.
-const newBestHtml = (p) => p.pb
-  ? '<div class="star">&#9733; ' + (p.pb === "ever" ? "New best ever" : "New best here") + "</div>"
+// What a set about to be logged beats (judged before it is saved): a list of kinds, shown as "New best weight" lines.
+const setBeats = (e, p, limb) => e.kind === "time" ? [] : newBests(pbCardGroup(cardGroups(), e.id, curGym(), limb),
+  { kg: e.unit === "lb" ? convert(p.weight, "lb", "kg") : p.weight, reps: limb ? p.left + p.right : p.reps }, localDayOf(new Date()), manualPb(myConfig(e.id)), e.unit);
+
+// Shown under the Log set button after a set that broke a record. p.pb is a list of kinds.
+const newBestHtml = (p) => (p.pb || []).length
+  ? newBestLines(p.pb).map((t) => '<div class="star">&#9733; ' + esc(t) + "</div>").join("")
   : "";
 
 // Two or more exercises on the page (a superset): compact cards, with one shared Today list above them.
@@ -614,7 +620,7 @@ function panelHtml(p, i) {
     : '<div class="reps"><button class="step" id="rMinus' + i + '">&minus;</button><div class="num"><b>' + p.reps + "</b><small>reps</small></div>" + '<button class="step" id="rPlus' + i + '">+</button></div>';
   const dots = Array.from({ length: totalSets }, (_, n) => '<i class="' + (n < today.length ? "done" : n === today.length ? "now" : "") + '"></i>').join("");
   const limbBox = canSingle(e) ? '<label class="chk"><input type="checkbox" id="limbChk' + i + '"' + (p.single ? " checked" : "") + ">Single limb</label>" : "";
-  const best = bestsText(e);
+  const best = bestsText(e, limbOn);
   if (compact) {
     // A superset: this exercise's name, its own Finish, the set it is on and the weight, then the tiles and one row of reps and Log set.
     const logBtn = '<button class="log' + (complete ? " full" : "") + '" id="logBtn' + i + '">Log set</button>';
@@ -686,7 +692,7 @@ function bindPanel(p, i) {
     rPlus: () => { p.reps += 1; p.pb = null; render(); },
     logBtn: () => {
       const limb = canSingle(e) && p.single;
-      p.pb = e.kind === "time" || limb ? null : newBestLevel(bestsFor(e), { weight: p.weight, reps: p.reps });   // judged before the set is saved; single limb sets have no best
+      p.pb = setBeats(e, p, limb);   // judged before the set is saved
       setsChanged([...sets, makeSet({ exerciseId: e.id, weight: p.weight, reps: limb ? p.left + p.right : p.reps, ...(limb ? { repsLeft: p.left, repsRight: p.right } : {}), mode: dayMode() || undefined, gymId: curGym(), unit: e.unit })]);
     },
     undo: () => { p.pb = null; setsChanged(removeLastSet(sets, e.id, curGym())); },
@@ -733,9 +739,9 @@ function cardioPanelHtml(p, i) {
   const cfg = myConfig(e.id);
   const today = todaysEntries(gymSets(), e.id);
   const showWatts = e.watts !== false;
-  const lines = bestLines(cardioBests(sets, e.id, curGym()), showWatts);
+  const lines = cardBests(pbCardGroup(cardGroups(), e.id, curGym()), null, e.unit, showWatts);
   const bests = '<div class="muted small mt8">' +
-    (lines.length > 0 ? lines.map(([label, text]) => "<div>" + esc(label) + " <b>" + esc(text) + "</b></div>").join("") : "<div>No personal best yet</div>") + "</div>";
+    (lines.length > 0 ? lines.map((l) => "<div>Best " + esc(l.name.toLowerCase()) + " here <b>" + esc(l.text) + "</b></div>").join("") : "<div>No personal best yet</div>") + "</div>";
   const notes = cfg.notes ? '<div class="note">' + esc(cfg.notes).replace(/\n/g, "<br>") + "</div>" : "";
   const logged = today.length > 0;
   const startVal = p.startText ?? clockText(new Date(machineStart(workout, e.id) ?? Date.now()));
@@ -802,7 +808,7 @@ function bindCardioPanel(p, i) {
       const hasDistance = distance !== null && distance > 0;
       if (!hasDistance && !confirm("No distance entered, so no speed or new best. Finish without it?")) return;
       const entry = makeCardioSet({ exerciseId: e.id, minutes: duration.minutes, distance: hasDistance ? distance : null, unit: e.unit, watts: e.watts === false ? undefined : toNumber(p.watts), gymId: curGym(), start, now });
-      p.pb = newBestLines(newCardioBests(cardioBests(sets, e.id, curGym()), entry));   // judged before the entry is saved
+      p.pb = newBestLines(newBests(pbCardGroup(cardGroups(), e.id, curGym()), { speed: setSpeed(entry), watts: entry.watts }, localDayOf(new Date()))).map((t) => t + " here");   // judged before the entry is saved
       saveSets([...sets, entry]);
       setDone(markDone(done, e.id));   // Finish also finishes the exercise; the card stays up to show the new best
       render();

@@ -155,3 +155,65 @@ test("one exercise at several gyms can be compared as one: records tagged with t
   assert.equal(slot.n, 2);
   assert.equal(slotBest(m.series[0], { from: "2026-10-01", to: "2026-10-31" }), null);
 });
+
+// ---------- The logging card ----------
+import { pbCardGroup, cardBests, newBests, newBestLines } from "./pbs.js";
+
+test("the card shows this gym's records for a machine and every gym's for weights", () => {
+  const db = db0(); equip(db, "a", "press", "stack"); equip(db, "b", "press", "stack"); equip(db, "a", "dl", "barbell"); equip(db, "b", "dl", "barbell");
+  lift(db, "a", "press", "2026-11-01", 100, 5); lift(db, "b", "press", "2026-11-02", 80, 5);
+  lift(db, "a", "dl", "2026-11-01", 100, 5); lift(db, "b", "dl", "2026-11-02", 120, 5);
+  const groups = pbGroups(db);
+  assert.equal(pbCardGroup(groups, "press", "b").gymId, "b");
+  assert.equal(pbCardGroup(groups, "dl", "a").gymId, null);      // shared by every gym
+  assert.equal(pbCardGroup(groups, "dl", "a", true), null);      // nothing logged single limb
+  const lines = cardBests(pbCardGroup(groups, "dl", "a"));
+  assert.deepEqual(lines.map((l) => l.name), ["Weight", "Set"]);
+  assert.equal(lines[0].text, "264.6 lb (120 kg)");
+  assert.equal(lines[1].text, "264.6 lb x 5");
+});
+
+test("a set is a new best only against earlier days; the first day ever is not", () => {
+  const db = db0(); equip(db, "a", "press", "stack");
+  lift(db, "a", "press", "2026-11-01", 50, 10);
+  let g = pbCardGroup(pbGroups(db), "press", "a");
+  assert.deepEqual(newBests(g, { kg: 60, reps: 8 }, "2026-11-01"), []);                        // same day as the only day: still the start line
+  assert.deepEqual(newBests(g, { kg: 60, reps: 8 }, "2026-11-08"), ["weight"]);                // heavier, smaller set (480 < 500)
+  assert.deepEqual(newBests(g, { kg: 50, reps: 12 }, "2026-11-08"), ["total"]);
+  assert.deepEqual(newBests(g, { kg: 60, reps: 12 }, "2026-11-08"), ["weight", "total"]);
+  assert.deepEqual(newBests(g, { kg: 50, reps: 10 }, "2026-11-08"), []);
+  assert.deepEqual(newBestLines(["weight", "sessreps"]), ["New best weight", "New best reps in a session"]);
+  assert.deepEqual(newBests(null, { kg: 60, reps: 8 }, "2026-11-08"), []);
+});
+
+test("a typed-in best is a floor for weight and set", () => {
+  const db = db0(); equip(db, "a", "press", "stack", "lb");
+  lift(db, "a", "press", "2026-11-01", 50, 10, { unit: "lb" });
+  const g = pbCardGroup(pbGroups(db), "press", "a");
+  const manual = { weight: 150, reps: 5 };   // lb
+  assert.equal(cardBests(g, manual, "lb")[0].text.startsWith("150 lb"), true);
+  assert.deepEqual(newBests(g, { kg: 60, reps: 5 }, "2026-11-08", manual, "lb"), []);                  // 60 kg is under 150 lb (68 kg)
+  assert.deepEqual(newBests(g, { kg: 80, reps: 5 }, "2026-11-08", manual, "lb"), ["weight", "total"]);
+});
+
+test("bodyweight: reps in a set and in the session; the session adds today's sets", () => {
+  const db = db0(); equip(db, "a", "pu", "bodyweight");
+  const pu = (day, reps, h = 10) => db.tables.logged_set.push({ id: "p" + db.tables.logged_set.length, gymId: "a", exerciseId: "pu", time: day + "T" + h + ":00:00", weight: 0, reps });
+  pu("2026-11-01", 10); pu("2026-11-01", 10, 11);          // 20 in a session, best set 10
+  pu("2026-11-08", 12);                                      // today: 12 so far
+  const g = pbCardGroup(pbGroups(db), "pu", "a");
+  assert.deepEqual(cardBests(g).map((l) => l.name), ["Reps in a set", "Reps in a session"]);
+  assert.deepEqual(newBests(g, { kg: 0, reps: 9 }, "2026-11-08"), ["sessreps"]);                  // 12 + 9 = 21 > 20
+  assert.deepEqual(newBests(g, { kg: 0, reps: 13 }, "2026-11-08"), ["setreps", "sessreps"]);
+  assert.deepEqual(newBests(g, { kg: 0, reps: 5 }, "2026-11-08"), []);
+});
+
+test("cardio: speed and watts at this gym", () => {
+  const db = db0(); equip(db, "a", "xt", "cardio");
+  db.tables.logged_set.push({ id: "c1", gymId: "a", exerciseId: "xt", time: "2026-11-01T10:00:00", minutes: 30, distance: 12000, watts: 140 });
+  const g = pbCardGroup(pbGroups(db), "xt", "a");
+  assert.deepEqual(cardBests(g).map((l) => l.name), ["Speed", "Watts"]);
+  assert.deepEqual(cardBests(g, null, "km", false).map((l) => l.name), ["Speed"]);
+  assert.deepEqual(newBests(g, { speed: 30, watts: 120 }, "2026-11-08"), ["speed"]);
+  assert.deepEqual(newBests(g, { speed: 20, watts: undefined }, "2026-11-08"), []);
+});
