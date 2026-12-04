@@ -1850,8 +1850,8 @@ let gar = { rows: [], dropped: 0 };
 // Reports opens a list of reports (Activities, Weight, Heart rate); each is one screen for one period at a time. Arrows step to the next or
 // earlier period, the chips change the kind of period, tapping a bar zooms into that smaller period (a month by week, a week by day), and
 // the Filter button opens the filters that report has (type, muscle, gym). Each report keeps its own filter. reports.js does the sums.
-const ACT_COLOR = { legs: "#338ced", arms: "#e76624", abs: "#00a888", cardio: "#d28e05", golf: "#e24d8b", walking: "#0aac23" };
-const ZONE_COLOR = ["#5a5a5a", "#1757ac", "#2370cd", "#338ced", "#6aabf1", "#a5cdf8"];   // below zone 1, then zones 1 to 5 (one blue, darker = easier)
+const ACT_COLOR = { legs: "var(--viz-1)", arms: "var(--viz-2)", abs: "var(--viz-3)", cardio: "var(--viz-4)", golf: "var(--viz-5)", walking: "var(--viz-6)" };   // the one chart palette in style.css
+const ZONE_COLOR = ["var(--viz-neutral)", "var(--zone-1)", "var(--zone-2)", "var(--zone-3)", "var(--zone-4)", "var(--zone-5)"];   // below zone 1, then zones 1 to 5 (one blue; the harder the zone the stronger against the background)
 const SESSION_BARS = [["legs", "Legs"], ["arms", "Arms"], ["abs", "Abs"]];
 // The reports: id, name, and the filter groups each one offers.
 const REPORTS = [["act", "Activities", ["types", "gym"]], ["weight", "Weight", ["types", "muscles", "gym"]], ["heart", "Heart rate", ["types"]]];
@@ -1904,7 +1904,7 @@ function weightBody(v) {
     : "";
   return '<div class="big">' + esc(weightText(v.data.weightKg)) + "</div>" + muted(v.data.sets + (v.data.sets === 1 ? " set" : " sets") + ", total weight in pounds on the chart", "small") + chart +
     '<div class="sub">By session</div>' + rowBars(v.data.bySession.map(([id, label, kg]) => ({ name: label, value: kg, text: weightText(kg), color: ACT_COLOR[id] }))) +
-    '<div class="sub">By muscle</div>' + rowBars(v.data.byMuscle.map(([label, kg]) => ({ name: label, value: kg, text: weightText(kg), color: "#8a8f98" })));
+    '<div class="sub">By muscle</div>' + rowBars(v.data.byMuscle.map(([label, kg]) => ({ name: label, value: kg, text: weightText(kg), color: "var(--viz-neutral)" })));
 }
 
 function heartBody(v) {
@@ -1981,7 +1981,7 @@ function renderReport() {
   const first = firstDay(db);
   const atEnd = repKey >= periodKey(ukToday(), repPeriod);
   const atStart = !first || repKey <= periodKey(first, repPeriod);
-  const kinds = L.chips("repPeriods", REPORT_PERIODS.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => setRepPeriod(p)]), "choices", "mt8");
+  const kinds = L.chips("repPeriods", REPORT_PERIODS.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => setRepPeriod(p)]), "choices sm fit", "mt8");
   app.innerHTML =
     subHead(title, repFrom === "home" ? "Home" : "Progress") + kinds +
     '<div class="repnav"><button id="repPrev" aria-label="Earlier"' + (atStart ? " disabled" : "") + '>&lsaquo;</button><b>' + esc(v.label) +

@@ -29,7 +29,8 @@
   --viz-6: light-dark(#008a17, #0aac23);
   --viz-7: light-dark(#6a4ce2, #9887ef);
   --viz-8: light-dark(#ec4647, #eb6263);
-  /* Heart-rate zones 1 to 5 as one blue, light to dark (not yet used by the heart-rate report). */
+  --viz-neutral: light-dark(#8a8f98, #7c828c);   /* below zone 1, "by muscle" bars: no series, just a size */
+  /* Heart-rate zones 1 to 5 as one blue; the harder the zone the stronger it stands out (the heart-rate report and its table use them). */
   --zone-1: light-dark(#cfe0f7, #2a4a78);
   --zone-2: light-dark(#9cc2f0, #3a68a8);
   --zone-3: light-dark(#5c9be0, #4f87d1);
