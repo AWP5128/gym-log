@@ -116,8 +116,20 @@ test("the same figures can be asked for a week, a month or a year", () => {
   assert.equal(overview(db, "month", TODAY).walkKm, 2);
   assert.equal(overview(db, "quarter", TODAY).walkKm, 5);
   assert.equal(overview(db, "year", TODAY).walkKm, 10);
-  assert.deepEqual(OVERVIEW_PERIODS.map((p) => p[0]), REPORT_PERIODS);
-  assert.deepEqual(OVERVIEW_PERIODS.map((p) => p[1]), ["Week", "Month", "Quarter", "Year"]);
-  assert.deepEqual(Object.keys(PERIOD_WORDS), REPORT_PERIODS);
+  assert.deepEqual(OVERVIEW_PERIODS.map((p) => p[0]), [...REPORT_PERIODS, "all"]);   // the same four as the reports, then All (Home and the PB screen only)
+  assert.deepEqual(OVERVIEW_PERIODS.map((p) => p[1]), ["Week", "Month", "Quarter", "Year", "All"]);
+  assert.deepEqual(Object.keys(PERIOD_WORDS), [...REPORT_PERIODS, "all"]);
   assert.equal(PERIOD_WORDS.quarter, "this quarter");
+});
+
+test("All adds every year together, from the first day to today", () => {
+  const db = empty();
+  visit(db, "2024-03-04", "legs"); visit(db, "2025-06-02", "arms"); visit(db, "2026-12-01", "cardio");
+  db.tables.garmin_activity.push({ id: "w1", activityType: "walking", start: "2025-01-05T10:00:00Z", distanceM: 3000 });
+  const o = overview(db, "all", TODAY);
+  assert.equal(o.strength, 2);
+  assert.equal(o.activities, 3);   // the watch walk is not a logged workout
+  assert.equal(o.walkKm, 3);
+  assert.deepEqual(overview(empty(), "all", TODAY), { strength: 0, activities: 0, walkKm: 0, bests: 0 });
+  assert.equal(PERIOD_WORDS.all, "all time");
 });
