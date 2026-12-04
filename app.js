@@ -160,8 +160,7 @@ let session = { type: "legs", mode: "heavy", ...load(KEY.session, {}) };
 const THEMES = [["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]];   // Auto follows the phone
 const savedTheme = load(KEY.theme, "auto");
 const savedPeriod = load(KEY.period, "month");
-let homeAll = savedPeriod === "all";   // Home's All chip: the reports have no All, so they keep the last real period below
-let overviewPeriod = REPORT_PERIODS.includes(savedPeriod) ? savedPeriod : "month";   // week, month, quarter or year: the same four on Home and on every report
+let overviewPeriod = REPORT_PERIODS.includes(savedPeriod) ? savedPeriod : "month";   // week, month, quarter, year or all: the same five on Home, the reports and the Personal bests screens
 let theme = THEMES.some(([id]) => id === savedTheme) ? savedTheme : "auto";
 if (!sessionTypes.some((t) => t.id === session.type)) session.type = "legs";
 if (session.mode !== "volume") session.mode = "heavy";
@@ -334,9 +333,8 @@ function renderHome() {
   const L = blocks();
   const tiles = [["Training", "dumb", "start"], ["Progress", "chart", "reports"], ["Activities", "act", "activities"], ["Goals", "target", null], ["Set up", "gear", "setup"], ["Coming soon", "plus", null]];
   const gymBox = '<div class="gymsel">' + selectHtml("gymSel", optionsHtml(gyms().map((g) => g.id), curGym(), (id) => esc(gymName(id)))) + "</div>";
-  const shown = homeAll ? "all" : overviewPeriod;
-  const o = overview(db, shown);
-  const when = PERIOD_WORDS[shown];
+  const o = overview(db, overviewPeriod);
+  const when = PERIOD_WORDS[overviewPeriod];
   app.innerHTML =
     headTop("Gym Log", gymBox) +
     (isRunning(workout)
@@ -344,7 +342,7 @@ function renderHome() {
       : "") +
     '<div class="sec">Your fitness</div><div class="nav">' +
     tiles.map(([label, ic, to], i) => '<button id="nav' + i + '"' + (to ? "" : ' class="ph"') + ">" + icon(ic) + "<span>" + label + "</span>" + (label === "Goals" ? '<span class="soon">SOON</span>' : "") + "</button>").join("") + "</div>" +
-    '<div class="sec">Overview</div>' + L.chips("period", OVERVIEW_PERIODS.map(([id, label]) => [label, id === shown, () => { if (id === "all") { homeAll = true; save(KEY.period, "all"); } else usePeriod(id, periodKey(ukToday(), id)); render(); }]), "choices sm fit") + '<div class="stats">' +
+    '<div class="sec">Overview</div>' + L.chips("period", OVERVIEW_PERIODS.map(([id, label]) => [label, id === overviewPeriod, () => { usePeriod(id, periodKey(ukToday(), id)); render(); }]), "choices sm fit") + '<div class="stats">' +
     [["Strength", icon("dumb"), String(o.strength), "sessions " + when], ["Walking", icon("act"), kmText(o.walkKm), miText(o.walkKm) + " " + when],
       ["Activities", icon("chart"), String(o.activities), when], ["Personal bests", icon("trophy"), String(o.bests), when]]
       .map(([label, ic, val, sub], i) => '<button class="tile" id="stat' + i + '">' + ic + '<span class="cap">' + label + '</span><span class="val">' + val + '</span><small>' + sub + "</small></button>").join("") + "</div>";
@@ -361,9 +359,7 @@ const TILE_TYPES = [["legs", "arms", "abs"], ["walking"], []];
 function drill(types) {
   repTab = "act"; repFrom = "home"; repOpen = false;
   repFilter.act = { types };
-  const all = homeAll;   // the reports have no All: they open on the last real period, and Home keeps All
   usePeriod(overviewPeriod, periodKey(ukToday(), overviewPeriod));
-  homeAll = all; if (all) save(KEY.period, "all");
   go("report");
 }
 
@@ -1715,7 +1711,7 @@ async function importFile(ev) {
 const PB_COLOR = { machine: "var(--viz-1)", weights: "var(--viz-4)", body: "var(--viz-3)", cardio: "var(--viz-2)" };
 const PB_SECOND = "var(--viz-7)";   // the second kind of record of an exercise
 const PB_NOTE = { machine: "weight and set records", weights: "weight and set records", body: "reps in a set and in a session", cardio: "speed, watts and walks" };
-let pbAll = false;      // the All chip (shared with Home's All: see homeAll)
+const pbAll = () => repPeriod === "all";   // the All chip is a period like the others
 let pbGym = "all";      // a gym id, or "all"
 let pbCat = "all";      // the tile chosen on the list
 let pbKind = "all";     // the tile chosen on one exercise
@@ -1724,26 +1720,24 @@ let pbPick = null;      // the bar tapped: { key, i }
 let pbFrom = "home";    // where Back from the list goes: Home or Progress
 
 function openPbs(from) {
-  const all = from === "home" && homeAll;
-  pbFrom = from; pbAll = all; pbGym = "all"; pbCat = "all";
+  pbFrom = from; pbGym = "all"; pbCat = "all";
   usePeriod(overviewPeriod, periodKey(ukToday(), overviewPeriod));
-  homeAll = all;
   go("pbs");
 }
 
 function pbView() {
   const groups = pbGroups(db), today = ukToday(), first = pbFirstDay(groups);
-  const period = pbAll ? "all" : repPeriod, key = pbAll ? "all" : repKey;
-  const [from, to] = pbAll ? [first ?? today, today] : periodRange(key, period);
+  const period = repPeriod, key = repKey;
+  const [from, to] = pbAll() ? [first ?? today, today] : periodRange(key, period);
   return { groups, today, first, period, key, from, to, slots: pbBuckets(period, key, first, today) };
 }
 
 // Period chips and arrows, shared by both screens.
 function pbPeriodBar(L, v) {
-  const atEnd = pbAll || repKey >= periodKey(v.today, repPeriod);
-  const atStart = pbAll || !v.first || repKey <= periodKey(v.first, repPeriod);
-  return L.chips("pbPeriods", [...REPORT_PERIODS.map((p) => [PERIOD_LABEL[p], !pbAll && p === repPeriod, () => { pbAll = false; pbPick = null; setRepPeriod(p); }]), ["All", pbAll, () => { pbAll = true; homeAll = true; save(KEY.period, "all"); pbPick = null; render(); }]]) +
-    '<div class="repnav"><button id="pbPrev" aria-label="Earlier"' + (atStart ? " disabled" : "") + '>&lsaquo;</button><b>' + esc(pbAll ? "All time" : periodLabel(repKey, repPeriod)) +
+  const atEnd = pbAll() || repKey >= periodKey(v.today, repPeriod);
+  const atStart = pbAll() || !v.first || repKey <= periodKey(v.first, repPeriod);
+  return L.chips("pbPeriods", REPORT_PERIODS.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => { pbPick = null; setRepPeriod(p); }])) +
+    '<div class="repnav"><button id="pbPrev" aria-label="Earlier"' + (atStart ? " disabled" : "") + '>&lsaquo;</button><b>' + esc(periodLabel(repKey, repPeriod)) +
     '</b><button id="pbNext" aria-label="Later"' + (atEnd ? " disabled" : "") + ">&rsaquo;</button></div>";
 }
 function pbPeriodWire() {
@@ -1841,7 +1835,7 @@ function renderPb() {
     (items.some((x) => x.values.some((n) => n !== null)) ? '<div class="chartbox">' + pairChart({ slots: v.slots.map((sl) => ({ key: sl.key, short: sl.short })), items, picked: pbPick, name: "Personal bests of " + g.name }) + "</div>" : "") + readout +
     '<div class="scroll"><div class="sub">Best now</div>' +
     shown.map((s) => '<div class="rec"><span class="d">' + s.name + '</span><span class="v">' + esc(recordText(s.kind, s.best, true)) + "</span></div>").join("") +
-    '<div class="sub">Records ' + (pbAll ? "so far" : PERIOD_WORDS[repPeriod]) + "<span>" + all.length + "</span></div>" +
+    '<div class="sub">Records ' + (pbAll() ? "so far" : PERIOD_WORDS[repPeriod]) + "<span>" + all.length + "</span></div>" +
     (all.length ? all.map((r) => '<div class="rec"><span class="d">' + esc(periodLabel(r.d, "day")) + " · " + r.s.name + withGym(r) + '</span><span><div class="v">' + esc(recordText(r.s.kind, r.v)) + "</div><div class=\"p\">was " + esc(recordText(r.s.kind, r.prev, true)) + esc(volume(r)) + "</div></span></div>").join("") : muted("No new record in this period.")) +
     "</div></div>";
   L.bind(); pbPeriodWire(); if (several) pbGymWire(); pbTileWire((id) => { pbKind = id; });
@@ -1867,7 +1861,7 @@ let repKey = periodKey(ukToday(), repPeriod);
 let repFrom = "reports";   // where Back goes: the list of reports, or Home after a tile
 // One period for Home and the reports: choosing it on either screen sets both.
 function usePeriod(p, key) {
-  overviewPeriod = p; homeAll = false; save(KEY.period, p);
+  overviewPeriod = p; save(KEY.period, p);
   repPeriod = p; repKey = key;
 }
 let repFilter = { act: {}, weight: {}, heart: {} };

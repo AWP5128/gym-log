@@ -192,9 +192,23 @@ test("periods with nothing in them are left out, and an empty db gives no rows",
   assert.equal(r.weightKg, 0);
 });
 
-test("Home and every report offer the same four periods, a day only by zooming", () => {
-  assert.deepEqual(REPORT_PERIODS, ["week", "month", "quarter", "year"]);
+test("Home, every report and the Personal bests screens offer the same five periods, a day only by zooming", () => {
+  assert.deepEqual(REPORT_PERIODS, ["week", "month", "quarter", "year", "all"]);
   assert.ok(REPORT_PERIODS.every((p) => PERIOD_LABEL[p]));
+});
+
+test("All is the whole history: key all, years inside it, no earlier or later", () => {
+  assert.equal(periodKey("2026-11-02", "all"), "all");
+  assert.equal(periodLabel("all", "all"), "All time");
+  assert.equal(shiftKey("all", "all", 1), "all");
+  const db = make({ visits: [{ gym: "g1", date: "2025-03-10", type: "legs", exercises: ["lp"] }, { gym: "g1", date: "2026-11-02", type: "legs", exercises: ["lp"] }], equipment: [eq("g1", "lp", "Leg Press Machine", "kg")] });
+  const v = viewReport(db, "all", "all");
+  assert.equal(v.label, "All time");
+  assert.equal(v.range[0], "2025-03-10");
+  assert.deepEqual(v.children.map((c) => c.key), ["2025", "2026"]);
+  assert.deepEqual(v.children.map((c) => c.short), ["2025", "2026"]);
+  assert.deepEqual(v.data.activities, [["legs", "Legs", 2]]);
+  assert.equal(viewReport(make({ visits: [], equipment: [] }), "all", "all").children.length, 1);   // an empty history is just this year
 });
 
 test("text: pounds first with kilos in brackets, and hours, minutes and seconds", () => {

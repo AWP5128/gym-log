@@ -4,30 +4,19 @@
 //   walkKm      walking distance from the watch
 //   bests       personal best records set in the period, for every gym (pbs.js: two records per exercise, cardio and walking included)
 // Weeks run Monday to Sunday, as in the reports.
-import { viewReport, periodKey, periodRange, ukToday, ukDay, firstDay, REPORT_PERIODS, PERIOD_LABEL } from "./reports.js";
+import { viewReport, periodKey, periodRange, ukToday, ukDay, REPORT_PERIODS, PERIOD_LABEL } from "./reports.js";
 import { pbCount } from "./pbs.js";
 import { typeName, whenText, lengthText } from "./garmin.js";
 
-export const OVERVIEW_PERIODS = [...REPORT_PERIODS.map((p) => [p, PERIOD_LABEL[p]]), ["all", "All"]];
+export const OVERVIEW_PERIODS = REPORT_PERIODS.map((p) => [p, PERIOD_LABEL[p]]);
 export const PERIOD_WORDS = { week: "this week", month: "this month", quarter: "this quarter", year: "this year", all: "all time" };
 const STRENGTH = ["legs", "arms", "abs"];
 const total = (acts, ids) => acts.filter(([id]) => !ids || ids.includes(id)).reduce((n, a) => n + a[2], 0);
 
 export function overview(db, period = "month", today = ukToday()) {
-  // All: every year from the first day with anything in it to today, added together.
-  let acts, from, to;
-  if (period === "all") {
-    const first = firstDay(db) ?? today;
-    from = first; to = today;
-    const sums = new Map();
-    for (let y = Number(first.slice(0, 4)); y <= Number(today.slice(0, 4)); y++)
-      for (const [id, label, n] of viewReport(db, "year", periodKey(y + "-06-30", "year")).data.activities) sums.set(id, [id, label, (sums.get(id)?.[2] ?? 0) + n]);
-    acts = [...sums.values()];
-  } else {
-    const key = periodKey(today, period);
-    acts = viewReport(db, period, key).data.activities;
-    [from, to] = periodRange(key, period);
-  }
+  const key = periodKey(today, period);
+  const acts = viewReport(db, period, key).data.activities;
+  const [from, to] = periodRange(key, period);
   const inRange = (t) => { const d = ukDay(t); return d >= from && d <= to; };
   const walkM = db.tables.garmin_activity.filter((g) => g.activityType === "walking" && g.start && inRange(g.start)).reduce((n, g) => n + (g.distanceM || 0), 0);
   return { strength: total(acts, STRENGTH), activities: total(acts), walkKm: walkM / 1000, bests: pbCount(db, from, to) };

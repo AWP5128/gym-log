@@ -116,9 +116,9 @@ test("the same figures can be asked for a week, a month or a year", () => {
   assert.equal(overview(db, "month", TODAY).walkKm, 2);
   assert.equal(overview(db, "quarter", TODAY).walkKm, 5);
   assert.equal(overview(db, "year", TODAY).walkKm, 10);
-  assert.deepEqual(OVERVIEW_PERIODS.map((p) => p[0]), [...REPORT_PERIODS, "all"]);   // the same four as the reports, then All (Home and the PB screen only)
+  assert.deepEqual(OVERVIEW_PERIODS.map((p) => p[0]), REPORT_PERIODS);   // the same five everywhere
   assert.deepEqual(OVERVIEW_PERIODS.map((p) => p[1]), ["Week", "Month", "Quarter", "Year", "All"]);
-  assert.deepEqual(Object.keys(PERIOD_WORDS), [...REPORT_PERIODS, "all"]);
+  assert.deepEqual(Object.keys(PERIOD_WORDS), REPORT_PERIODS);
   assert.equal(PERIOD_WORDS.quarter, "this quarter");
 });
 

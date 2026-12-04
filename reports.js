@@ -24,7 +24,7 @@ import { typeName } from "./garmin.js";
 
 export const ACTIVITY_TYPES = [["legs", "Legs"], ["arms", "Arms"], ["abs", "Abs"], ["cardio", "Cardio"], ["golf", "Golf"], ["walking", "Walking"]];
 const SESSIONS = [["legs", "Legs"], ["arms", "Arms"], ["abs", "Abs"]];
-export const PERIOD_LABEL = { day: "Day", week: "Week", month: "Month", quarter: "Quarter", year: "Year" };
+export const PERIOD_LABEL = { day: "Day", week: "Week", month: "Month", quarter: "Quarter", year: "Year", all: "All" };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -40,6 +40,7 @@ const localDay = (t) => { const d = new Date(t); const p = (n) => String(n).padS
 // The key of the period a day (YYYY-MM-DD) falls in. A week's key is its Monday.
 export function periodKey(date, period) {
   if (period === "day") return date;
+  if (period === "all") return "all";
   if (period === "week") return isoDay(utc(date) - ((new Date(utc(date)).getUTCDay() + 6) % 7) * DAY_MS);
   if (period === "month") return date.slice(0, 7);
   if (period === "quarter") return date.slice(0, 4) + "-Q" + (Math.floor((Number(date.slice(5, 7)) - 1) / 3) + 1);
@@ -56,6 +57,7 @@ export function periodLabel(key, period) {
   }
   if (period === "month") return MONTHS[Number(key.slice(5, 7)) - 1] + " " + key.slice(0, 4);
   if (period === "quarter") return key.slice(5) + " " + key.slice(0, 4);
+  if (period === "all") return "All time";
   return key;
 }
 
@@ -163,16 +165,18 @@ export function merge(rows) {
   return shape(r);
 }
 
-// The periods offered on Home and on every report, always the same four (Awp, 2 Dec). A day is reached only by zooming in.
-export const REPORT_PERIODS = ["week", "month", "quarter", "year"];
+// The periods offered on Home, every report and the Personal bests screens, always the same five (Awp, 2 and 4 Dec). A day is reached only by zooming in.
+// All is the whole history in one period (key "all"): its smaller periods are the years.
+export const REPORT_PERIODS = ["week", "month", "quarter", "year", "all"];
 
 // ---------- Looking at one period ----------
 // The smaller periods inside each kind of period (a day has none).
-export const CHILD = { week: "day", month: "week", quarter: "month", year: "month" };
+export const CHILD = { week: "day", month: "week", quarter: "month", year: "month", all: "year" };
 
 // The first and last day (YYYY-MM-DD) of a period.
 export function periodRange(key, period) {
   if (period === "day") return [key, key];
+  if (period === "all") return ["0000-01-01", "9999-12-31"];
   if (period === "week") return [key, isoDay(utc(key) + 6 * DAY_MS)];
   const lastOf = (y, m) => isoDay(Date.UTC(y, m, 0));   // m is the month number: day 0 of the next month is the last day of this one
   if (period === "month") return [key + "-01", lastOf(Number(key.slice(0, 4)), Number(key.slice(5, 7)))];
@@ -185,6 +189,7 @@ export function periodRange(key, period) {
 export function shiftKey(key, period, n) {
   if (period === "day") return isoDay(utc(key) + n * DAY_MS);
   if (period === "week") return isoDay(utc(key) + 7 * n * DAY_MS);
+  if (period === "all") return "all";
   if (period === "year") return String(Number(key) + n);
   const first = periodRange(key, period)[0];
   const d = new Date(Date.UTC(Number(first.slice(0, 4)), Number(first.slice(5, 7)) - 1 + n * (period === "quarter" ? 3 : 1), 1));
@@ -201,7 +206,8 @@ export function firstDay(db) {
 // One period and the smaller periods inside it: { key, period, label, range, data, children: [{ key, label, short, data }] }.
 // A week or month that sticks out of the period only counts the days inside it. Empty children are kept so a chart has every slot.
 export function viewReport(db, period, key, filter = {}) {
-  const [from, to] = periodRange(key, period);
+  let [from, to] = periodRange(key, period);
+  if (period === "all") { from = firstDay(db) ?? ukToday(); to = ukToday(); }   // from the first day with anything in it, so the years drawn start there
   const days = buildReport(db, "day", filter).filter((d) => d.key >= from && d.key <= to);
   const child = CHILD[period];
   const children = [];
@@ -213,7 +219,7 @@ export function viewReport(db, period, key, filter = {}) {
     }
     for (const k of keys) {
       const start = child === "week" && k < from ? from : k;   // a week that starts before the period is shown from the period's first day
-      const short = child === "day" ? DAYS[new Date(utc(k)).getUTCDay()] : child === "week" ? periodLabel(start, "day").slice(4) : MONTHS[Number(k.slice(5, 7)) - 1];
+      const short = child === "day" ? DAYS[new Date(utc(k)).getUTCDay()] : child === "week" ? periodLabel(start, "day").slice(4) : child === "year" ? k : MONTHS[Number(k.slice(5, 7)) - 1];
       children.push({ key: k, label: periodLabel(k, child), short, data: merge(days.filter((d) => periodKey(d.key, child) === k)) });
     }
   }
