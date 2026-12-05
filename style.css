@@ -309,3 +309,13 @@ body.ontrain, body.onpb { padding-bottom: 0; }
 .pbs .pill.out { background: var(--green-soft); color: var(--green); }
 .pbs .pill.limb { background: var(--tile); color: var(--gold); }
 .pbs .chartbox { margin-top: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.rpt .repsw button.active { background: var(--blue-soft); border: 2px solid var(--blue); color: var(--blue-ink); }
+.rpt .repsw button { font-weight: 600; }
+.rpt .pbtiles button { height: 56px; padding: 4px 2px; }
+.rpt .pbtiles b { font-size: 1.05rem; white-space: nowrap; }
+.rpt .readcard { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--tile); color: var(--ink); text-align: left; }
+.rpt .readcard small { display: block; color: var(--sub); }
+.rpt .readcard b { font-size: 1.15rem; color: var(--gold); }
+.rpt .readcard .go { color: var(--blue-ink); font-weight: 600; white-space: nowrap; }
+.rpt .scroll .zt { margin-top: 0; }
+.rpt .zt th, .rpt .zt td { padding: 4px 4px; }

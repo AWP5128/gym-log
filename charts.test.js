@@ -80,3 +80,11 @@ test("pair chart: up to two bars in each slot, a left and a right axis, tappable
   const one = pairChart({ slots, items: [{ values: [3, 6], color: "var(--viz-3)", side: "L", shared: true }, { values: [9, 12], color: "var(--viz-7)", side: "L", shared: true }] });
   assert.equal((one.match(/text-anchor="end"/g) ?? []).length, 3);   // one shared axis: three ticks, drawn once
 });
+
+test("with a bar picked the other bars fade", () => {
+  const bars = [{ key: "a", label: "A", values: [1], text: "1" }, { key: "b", label: "B", values: [2], text: "2" }];
+  const svg = stackChart({ bars, colors: ["var(--viz-1)"], picked: "a" });
+  assert.equal((svg.match(/opacity="0.45"/g) ?? []).length, 1);
+  assert.match(svg, /<g data-key="b"[^>]*opacity="0.45"/);
+  assert.equal(stackChart({ bars, colors: ["var(--viz-1)"] }).includes("opacity"), false);
+});

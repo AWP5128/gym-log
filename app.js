@@ -37,8 +37,8 @@ import { runSync, describeSync } from "./syncglue.js";
 import { makeRemote } from "./remote.js";
 import { makeAuth, loadClient } from "./auth.js";
 import { readFile } from "./garminfile.js";
-import { REPORT_PERIODS, PERIOD_LABEL, CHILD, ACTIVITY_TYPES, LB_PER_KG, periodKey, periodRange, periodLabel, shiftKey, ukToday, firstDay, viewReport, zoneRows, hms, weightText, filterCount, muscleList } from "./reports.js";
-import { stackChart, pairChart, legend, rowBars, compact } from "./charts.js";
+import { REPORT_PERIODS, PERIOD_LABEL, CHILD, ACTIVITY_TYPES, LB_PER_KG, periodKey, periodRange, periodLabel, shiftKey, ukToday, firstDay, viewReport, zoneRows, hms, weightText } from "./reports.js";
+import { stackChart, pairChart, compact } from "./charts.js";
 import { pbGroups, pbCardGroup, cardBests, newBests, newBestLines, localDayOf, pbRecords, pbFirstDay, pbBuckets, mergeGroups, slotBest, recordText, chartValue, kgText, PB_CATS, PB_KINDS } from "./pbs.js";
 import { dedupe, matchActivities, importActivities, garminStatus, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
 import {
@@ -267,19 +267,19 @@ document.addEventListener("visibilitychange", tick);
 // Where each screen's Back button (and the phone's back gesture) goes.
 const BACK = {
   setup: "start", edit: "setup", exercise: "start", pick: "exercise",
-  backup: "settings", signin: "settings", garmin: "backup", reports: "home", pb: "pbs", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
+  backup: "settings", signin: "settings", garmin: "backup", reports: "home", pb: "pbs", repdet: "report", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
 };
 const SCREENS = {
   start: renderStart, exercise: renderExercise, pick: renderPick, setup: renderSetup,
   home: renderHome, activities: renderActivities, settings: renderSettings,
-  edit: renderEdit, backup: renderBackup, signin: renderSignin, garmin: renderGarmin, reports: renderReports, report: renderReport, pbs: renderPbs, pb: renderPb,
+  edit: renderEdit, backup: renderBackup, signin: renderSignin, garmin: renderGarmin, reports: renderReports, report: renderReport, repdet: renderRepDet, pbs: renderPbs, pb: renderPb,
   gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet,
 };
 
 // The screens that show the bottom tabs, and where each tab goes.
 // Every screen shows the tabs; a deeper screen lights the tab it belongs to.
 const TAB_OF = {
-  home: "home", start: "train", exercise: "train", pick: "train", activities: "activities", reports: "progress", report: "progress", pbs: "progress", pb: "progress",
+  home: "home", start: "train", exercise: "train", pick: "train", activities: "activities", reports: "progress", report: "progress", repdet: "progress", pbs: "progress", pb: "progress",
   settings: "settings", setup: "settings", edit: "settings", backup: "settings", signin: "settings", garmin: "settings",
   gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings",
 };
@@ -357,7 +357,7 @@ function renderHome() {
 // The Strength, Walking and Activities tiles open the Activities report for the Home period, showing just those types.
 const TILE_TYPES = [["legs", "arms", "abs"], ["walking"], []];
 function drill(types) {
-  repTab = "act"; repFrom = "home"; repOpen = false;
+  repTab = "act"; repFrom = "home"; repPick = null; repZones = [];
   repFilter.act = { types };
   usePeriod(overviewPeriod, periodKey(ukToday(), overviewPeriod));
   go("report");
@@ -1865,10 +1865,7 @@ function usePeriod(p, key) {
   repPeriod = p; repKey = key;
 }
 let repFilter = { act: {}, weight: {}, heart: {} };
-let repOpen = false;   // the Filter panel is showing
 
-const filterOf = () => repFilter[repTab];
-const clearHint = () => (filterCount(filterOf()) ? " Try clearing the filter." : "");
 
 function setRepPeriod(p) {
   const [from, to] = periodRange(repKey, repPeriod);
@@ -1877,85 +1874,10 @@ function setRepPeriod(p) {
   render();
 }
 const timeTick = (s) => (s >= 3600 ? Math.round(s / 360) / 10 + "h" : Math.round(s / 60) + "m");
-const zoom = (v) => (v.children.length ? muted("Tap a bar to zoom in.", "small") : "");
-
-function actBody(v) {
-  const shown = ACTIVITY_TYPES.filter(([id]) => v.data.activities.some((a) => a[0] === id));
-  const count = (d, id) => d.activities.find((a) => a[0] === id)?.[2] ?? 0;
-  const chart = v.children.length
-    ? stackChart({
-      bars: v.children.map((c) => ({ key: c.key, label: c.short, values: ACTIVITY_TYPES.map(([id]) => count(c.data, id)), text: String(c.data.activities.reduce((n, a) => n + a[2], 0)) })),
-      colors: ACTIVITY_TYPES.map(([id]) => ACT_COLOR[id]), integer: true, name: "Activities per " + CHILD[v.period],
-    }) + legend(shown.map(([id, label]) => [label, ACT_COLOR[id]])) + zoom(v)
-    : "";
-  return chart + (shown.length
-    ? '<div class="sub">Activities</div>' + rowBars(v.data.activities.map(([id, label, n]) => ({ name: label, value: n, text: String(n), color: ACT_COLOR[id] })))
-    : muted("Nothing logged in this period." + clearHint()));
-}
-
-function weightBody(v) {
-  const kgOf = (d, id) => d.bySession.find((x) => x[0] === id)?.[2] ?? 0;
-  if (!(v.data.weightKg > 0)) return muted("No weight logged in this period." + clearHint());
-  const chart = v.children.length
-    ? stackChart({
-      bars: v.children.map((c) => ({ key: c.key, label: c.short, values: SESSION_BARS.map(([id]) => kgOf(c.data, id) * LB_PER_KG), text: compact(c.data.weightKg * LB_PER_KG) })),
-      colors: SESSION_BARS.map(([id]) => ACT_COLOR[id]), name: "Total weight in pounds per " + CHILD[v.period],
-    }) + legend(SESSION_BARS.map(([id, label]) => [label, ACT_COLOR[id]])) + zoom(v)
-    : "";
-  return '<div class="big">' + esc(weightText(v.data.weightKg)) + "</div>" + muted(v.data.sets + (v.data.sets === 1 ? " set" : " sets") + ", total weight in pounds on the chart", "small") + chart +
-    '<div class="sub">By session</div>' + rowBars(v.data.bySession.map(([id, label, kg]) => ({ name: label, value: kg, text: weightText(kg), color: ACT_COLOR[id] }))) +
-    '<div class="sub">By muscle</div>' + rowBars(v.data.byMuscle.map(([label, kg]) => ({ name: label, value: kg, text: weightText(kg), color: "var(--viz-neutral)" })));
-}
-
-function heartBody(v) {
-  const z = v.data.zones;
-  if (!z) return muted("No heart-rate data in this period." + clearHint());
-  const rows = zoneRows(z);
-  const secsOf = (d) => {
-    const r = zoneRows(d.zones);
-    return r.length ? [r[5].seconds, ...r.slice(0, 5).map((x) => x.seconds)] : [0, 0, 0, 0, 0, 0];
-  };
-  const names = ["Below zone 1", "Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5"];
-  const chart = v.children.length
-    ? stackChart({
-      bars: v.children.map((c) => { const s = secsOf(c.data); return { key: c.key, label: c.short, values: s, text: timeTick(s.reduce((n, x) => n + x, 0)) }; }),
-      colors: ZONE_COLOR, tick: timeTick, name: "Time in each heart-rate zone per " + CHILD[v.period],
-    }) + legend(names.map((n, i) => [n, ZONE_COLOR[i]])) + zoom(v)
-    : "";
-  return chart +
-    '<table class="zt"><tr><th></th><th>Time</th><th>Share</th></tr>' +
-    rows.map((r) => '<tr' + (r.zone === null ? ' class="tot"' : "") + "><td>" + (r.zone === null ? "" : '<i style="background:' + ZONE_COLOR[r.zone] + '"></i>') + esc(r.name) + "</td><td>" + hms(r.seconds) + "</td><td>" + (r.percent === null ? "" : r.percent + "%") + "</td></tr>").join("") + "</table>" +
-    (filterOf().types?.some((t) => t === "legs" || t === "arms" || t === "abs") ? muted("Strength sessions not matched to a workout show under Legs, Arms and Abs.", "small") : "");
-}
-
-// Flip one value in a filter group (types, muscles), or set the gym ("" is all gyms).
-function toggleFilter(group, value) {
-  const f = filterOf();
-  if (group === "gym") f.gym = f.gym === value ? "" : value;
-  else f[group] = (f[group] ?? []).includes(value) ? f[group].filter((x) => x !== value) : [...(f[group] ?? []), value];
-  render();
-}
-
-// The Filter button, a line saying what is filtered, and the panel when it is open.
-function filterBlock(L, groups) {
-  const f = filterOf();
-  const n = filterCount(f);
-  const typeRows = repTab === "weight" ? SESSION_BARS : ACTIVITY_TYPES;
-  const chip = (group, id, label, on) => [label, on, () => toggleFilter(group, id)];
-  const shown = [
-    ...(f.types ?? []).map((id) => (typeRows.find((t) => t[0] === id) ?? [id, id])[1]),
-    ...(f.muscles ?? []),
-    ...(f.gym ? [gymName(f.gym)] : []),
-  ];
-  let html = ghostBtn("repFilter", "Filter" + (n ? " (" + n + ")" : "") + (repOpen ? " &#9652;" : " &#9662;"), "mt8");
-  if (!repOpen) return html + (n ? muted("Showing: " + esc(shown.join(", ")), "small") : "");
-  const group = (title, body) => '<div class="sub">' + title + "</div>" + body;
-  if (groups.includes("types")) html += group("Type", L.chips("fType", typeRows.map(([id, label]) => chip("types", id, label, f.types?.includes(id)))));
-  if (groups.includes("muscles")) html += group("Muscle", L.chips("fMuscle", muscleList(db).map((m) => chip("muscles", m, m, f.muscles?.includes(m)))));
-  if (groups.includes("gym")) html += group("Gym", L.chips("fGym", gyms().map((g) => chip("gym", g.id, g.name, f.gym === g.id))));
-  return html + muted("Nothing chosen in a group shows everything.", "small") +
-    (n ? ghostBtn("repClear", "Clear filters", "mt8") : "");
-}
+// Zone names on the tiles and the table: "Zone 0" is time below zone 1.
+const ZONE_NAME = ["Zone 0", "Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5"];
+const hm = (s) => { const m = Math.round(s / 60), h = Math.floor(m / 60); return h ? h + "h " + String(m % 60).padStart(2, "0") + "m" : m + "m"; };
+const zoneSecs = (d) => { const r = zoneRows(d.zones); return r.length ? [r[5].seconds, ...r.slice(0, 5).map((x) => x.seconds)] : [0, 0, 0, 0, 0, 0]; };
 
 // ---------- The list of reports ----------
 function renderReports() {
@@ -1968,39 +1890,100 @@ function renderReports() {
   const L = blocks();
   const wk = periodRange(periodKey(ukToday(), "week"), "week"), pbWeek = pbRecords(pbGroups(db), wk[0], wk[1]).length;
   app.innerHTML = headTop("Progress") +
-    L.items("repList", [...REPORTS.map(([id, label]) => ["<b>" + label + "</b><small>This week: " + esc(sum[id]()) + "</small>", () => { repTab = id; repFrom = "reports"; repOpen = false; go("report"); }]),
+    L.items("repList", [...REPORTS.map(([id, label]) => ["<b>" + label + "</b><small>This week: " + esc(sum[id]()) + "</small>", () => { repTab = id; repFrom = "reports"; repPick = null; go("report"); }]),
       ["<b>Personal bests</b><small>This week: " + pbWeek + (pbWeek === 1 ? " record" : " records") + "</small>", () => openPbs("reports")]]);
   L.bind();
 }
 
 // ---------- One report ----------
+// One screen for the three reports: report buttons, period chips, tiles (the key and the filter), one graph, and a summary card that opens Details.
+// A report is a summary: gym, muscle and other filters belong on the Details screen (not designed yet).
+let repPick = null;   // the tapped bar's key
+let repZones = [];    // zone tiles chosen on the heart-rate report (none = all zones)
+const chosenOf = () => (repTab === "heart" ? repZones : repFilter[repTab].types ?? []);
+
+function repTileRows(v) {   // [id, label, text, colour] from the whole period, whatever is chosen
+  if (repTab === "act") return ACTIVITY_TYPES.map(([id, label]) => [id, label, String(v.data.activities.find((a) => a[0] === id)?.[2] ?? 0), ACT_COLOR[id]]);
+  if (repTab === "weight") return SESSION_BARS.map(([id, label]) => [id, label, compact((v.data.bySession.find((x) => x[0] === id)?.[2] ?? 0) * LB_PER_KG), ACT_COLOR[id]]);
+  const secs = zoneSecs(v.data), all = secs.reduce((n, x) => n + x, 0);
+  return ZONE_NAME.map((name, i) => [i, name, (all ? Math.round((secs[i] / all) * 100) : 0) + "%", ZONE_COLOR[i]]);
+}
+
 function renderReport() {
   const L = blocks();
-  const [, title, groups] = REPORTS.find((r) => r[0] === repTab);
-  const v = viewReport(db, repPeriod, repKey, filterOf());
+  const whole = viewReport(db, repPeriod, repKey);   // tiles
+  const chosen = chosenOf();
+  const v = repTab === "heart" ? whole : viewReport(db, repPeriod, repKey, repFilter[repTab]);   // graph and card
   const first = firstDay(db);
-  const atEnd = repKey >= periodKey(ukToday(), repPeriod);
-  const atStart = !first || repKey <= periodKey(first, repPeriod);
-  const kinds = L.chips("repPeriods", REPORT_PERIODS.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => setRepPeriod(p)]), "choices sm fit", "mt8");
-  app.innerHTML =
-    subHead(title, repFrom === "home" ? "Home" : "Progress") + kinds +
+  const atEnd = repPeriod === "all" || repKey >= periodKey(ukToday(), repPeriod);
+  const atStart = repPeriod === "all" || !first || repKey <= periodKey(first, repPeriod);
+  if (repPick && !v.children.some((c) => c.key === repPick)) repPick = null;
+  const pick = repPick ? v.children.find((c) => c.key === repPick) : null;
+  const d = pick ? pick.data : v.data;
+  const tabs = L.chips("repTabs", REPORTS.map(([id, label]) => [label, id === repTab, () => { repTab = id; repPick = null; render(); }]), "choices repsw", "mt8");
+  const kinds = L.chips("repPeriods", REPORT_PERIODS.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => { repPick = null; setRepPeriod(p); }]), "choices sm fit", "mt8");
+  const rows = repTileRows(whole);
+  const tiles = '<div class="pbtiles" style="grid-template-columns:repeat(' + rows.length + ',1fr)">' + rows.map(([id, label, text, color]) =>
+    '<button data-reptile="' + id + '"' + (chosen.includes(id) || chosen.includes(String(id)) ? ' class="active"' : "") + '><b>' + esc(text) + "</b><span>" + '<i style="background:' + color + '"></i>' + esc(label) + "</span></button>").join("") + "</div>";
+  let chart = "", card = "", below = "";
+  const label = pick ? pick.short : PERIOD_WORDS[repPeriod];
+  if (repTab === "act") {
+    const ids = ACTIVITY_TYPES.filter(([id]) => !chosen.length || chosen.includes(id));
+    const count = (dd, id) => dd.activities.find((a) => a[0] === id)?.[2] ?? 0;
+    chart = stackChart({ bars: v.children.map((c) => ({ key: c.key, label: c.short, values: ids.map(([id]) => count(c.data, id)), text: String(ids.reduce((n, [id]) => n + count(c.data, id), 0)) })),
+      colors: ids.map(([id]) => ACT_COLOR[id]), integer: true, picked: repPick, name: "Activities per " + CHILD[v.period] });
+    const n = ids.reduce((s, [id]) => s + count(d, id), 0);
+    card = [label, String(n) + (n === 1 ? " activity" : " activities")];
+  } else if (repTab === "weight") {
+    const ids = SESSION_BARS.filter(([id]) => !chosen.length || chosen.includes(id));
+    const kgOf = (dd, id) => dd.bySession.find((x) => x[0] === id)?.[2] ?? 0;
+    chart = stackChart({ bars: v.children.map((c) => ({ key: c.key, label: c.short, values: ids.map(([id]) => kgOf(c.data, id) * LB_PER_KG), text: compact(ids.reduce((n, [id]) => n + kgOf(c.data, id), 0) * LB_PER_KG) })),
+      colors: ids.map(([id]) => ACT_COLOR[id]), picked: repPick, name: "Total weight in pounds per " + CHILD[v.period] });
+    card = [label, weightText(ids.reduce((n, [id]) => n + kgOf(d, id), 0))];
+  } else {
+    const zs = ZONE_NAME.map((_, i) => i).filter((i) => !chosen.length || chosen.includes(i));
+    chart = stackChart({ bars: v.children.map((c) => { const s = zoneSecs(c.data); return { key: c.key, label: c.short, values: zs.map((i) => s[i]), text: timeTick(zs.reduce((n, i) => n + s[i], 0)) }; }),
+      colors: zs.map((i) => ZONE_COLOR[i]), tick: timeTick, picked: repPick, name: "Time in each heart-rate zone per " + CHILD[v.period] });
+    const s = zoneSecs(d), total = zs.reduce((n, i) => n + s[i], 0);
+    card = [label, hm(total)];
+    below = '<div class="scroll"><table class="zt"><tr><th>' + esc(label) + "</th><th>Time</th><th>Share</th></tr>" +
+      zs.map((i) => "<tr><td><i style=\"background:" + ZONE_COLOR[i] + '"></i>' + ZONE_NAME[i] + "</td><td>" + hms(s[i]) + "</td><td>" + (total ? Math.round((s[i] / total) * 100) : 0) + "%</td></tr>").join("") +
+      '<tr class="tot"><td>Total</td><td>' + hms(total) + "</td><td></td></tr></table></div>";
+  }
+  const summary = '<button class="readcard" id="repDet"><span><small>' + esc(card[0]) + "</small><b>" + esc(card[1]) + '</b></span><span class="go">Details &rsaquo;</span></button>';
+  app.innerHTML = '<div class="pbs rpt">' + subHead("Reports", repFrom === "home" ? "Home" : "Progress") + tabs + kinds +
     '<div class="repnav"><button id="repPrev" aria-label="Earlier"' + (atStart ? " disabled" : "") + '>&lsaquo;</button><b>' + esc(v.label) +
-    '</b><button id="repNext" aria-label="Later"' + (atEnd ? " disabled" : "") + ">&rsaquo;</button></div>" +
-    filterBlock(L, groups) +
-    (repTab === "act" ? actBody(v) : repTab === "weight" ? weightBody(v) : heartBody(v));
+    '</b><button id="repNext" aria-label="Later"' + (atEnd ? " disabled" : "") + ">&rsaquo;</button></div>" + tiles +
+    (v.children.length ? '<div class="chartbox">' + chart + "</div>" + summary : muted("Nothing logged in this period.")) + below + "</div>";
   L.bind();
   wire({
     back: goBack,
-    repFilter: () => { repOpen = !repOpen; render(); },
-    repClear: () => { repFilter[repTab] = {}; render(); },
-    repPrev: () => { repKey = shiftKey(repKey, repPeriod, -1); render(); },
-    repNext: () => { repKey = shiftKey(repKey, repPeriod, 1); render(); },
+    repPrev: () => { repKey = shiftKey(repKey, repPeriod, -1); repPick = null; render(); },
+    repNext: () => { repKey = shiftKey(repKey, repPeriod, 1); repPick = null; render(); },
+    repDet: () => go("repdet"),
   });
-  app.querySelectorAll("[data-key]").forEach((el) => {
-    const open = () => { repKey = el.getAttribute("data-key"); repPeriod = CHILD[repPeriod]; render(); };
-    el.onclick = open;
-    el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") open(); };
+  app.querySelectorAll("[data-reptile]").forEach((b) => {
+    b.onclick = () => {
+      const raw = b.dataset.reptile, id = repTab === "heart" ? Number(raw) : raw;
+      const list = repTab === "heart" ? repZones : (repFilter[repTab].types ??= []);
+      if (list.includes(id)) list.splice(list.indexOf(id), 1); else list.push(id);
+      repPick = null; render();
+    };
   });
+  app.querySelectorAll("svg [data-key]").forEach((el) => {
+    const pickIt = () => { repPick = repPick === el.getAttribute("data-key") ? null : el.getAttribute("data-key"); render(); };
+    el.onclick = pickIt;
+    el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") pickIt(); };
+  });
+}
+
+// The screen behind a report's summary card. Gym, muscle group and other filters will live here; not designed yet.
+function renderRepDet() {
+  const title = REPORTS.find((r) => r[0] === repTab)[1];
+  const when = repPick ? periodLabel(repPick, CHILD[repPeriod] ?? repPeriod) : periodLabel(repKey, repPeriod);
+  app.innerHTML = subHead(title + " details", "Reports") + '<div class="note mt8">' + esc(when) + "</div>" +
+    muted("Details are coming: the sessions behind this summary, with filters for gym, muscle group and more.");
+  wire({ back: goBack });
 }
 
 async function chooseGarmin(ev) {

@@ -1,6 +1,6 @@
 // Lets Gym Log open with no signal. Files are fetched fresh when the network answers
 // (so updates arrive straight away) and the saved copy is used when it does not.
-const CACHE = "gymlog-v41";
+const CACHE = "gymlog-v42";
 const FILES = [
   "./", "./index.html", "./style.css", "./app.js", "./ui.js", "./storage.js",
   "./exercises.js", "./settings.js", "./defaults.js", "./log.js", "./timer.js",

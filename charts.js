@@ -36,7 +36,7 @@ function roundTop(x, y, w, h, r) {
 // A stacked column chart. bars: [{ key, label, values: [one number per series, bottom first], text }]; colors: one per series.
 // opts: tick (axis number -> text), integer (whole-number axis), tap (bars can be tapped: each carries data-key), name (for screen readers).
 // Returns the SVG, or "" when there are no bars.
-export function stackChart({ bars, colors, tick = compact, integer = false, tap = true, name = "Chart" }) {
+export function stackChart({ bars, colors, tick = compact, integer = false, tap = true, picked = null, name = "Chart" }) {
   if (!bars.length) return "";
   const W = 358, H = 190, left = 40, right = 6, top = 20, bottom = 22;
   const plotW = W - left - right, plotH = H - top - bottom, base = top + plotH;
@@ -53,7 +53,8 @@ export function stackChart({ bars, colors, tick = compact, integer = false, tap 
   bars.forEach((b, i) => {
     const x = Math.round(left + slot * i + (slot - bw) / 2);
     const total = b.values.reduce((n, v) => n + v, 0);
-    let g = tap ? '<g data-key="' + esc(b.key) + '" role="button" tabindex="0" aria-label="' + esc(b.label + ": " + b.text) + '" style="cursor:pointer">' : "<g>";
+    const dim = picked !== null && picked !== b.key ? ' opacity="0.45"' : "";   // with a bar picked the others fade
+    let g = tap ? '<g data-key="' + esc(b.key) + '" role="button" tabindex="0" aria-label="' + esc(b.label + ": " + b.text) + '" style="cursor:pointer"' + dim + ">" : "<g" + dim + ">";
     const filled = b.values.map((v, s) => [v, s]).filter(([v]) => v > 0);
     let acc = 0;
     filled.forEach(([v, s], n) => {
