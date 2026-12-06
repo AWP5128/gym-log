@@ -267,24 +267,24 @@ document.addEventListener("visibilitychange", tick);
 // Where each screen's Back button (and the phone's back gesture) goes.
 const BACK = {
   setup: "start", edit: "setup", exercise: "start", pick: "exercise",
-  backup: "settings", signin: "settings", garmin: "backup", reports: "home", pb: "pbs", repdet: "report", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
+  backup: "settings", signin: "settings", garmin: "backup", pb: "pbs", repdet: "report", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
 };
 const SCREENS = {
   start: renderStart, exercise: renderExercise, pick: renderPick, setup: renderSetup,
   home: renderHome, activities: renderActivities, settings: renderSettings,
-  edit: renderEdit, backup: renderBackup, signin: renderSignin, garmin: renderGarmin, reports: renderReports, report: renderReport, repdet: renderRepDet, pbs: renderPbs, pb: renderPb,
+  edit: renderEdit, backup: renderBackup, signin: renderSignin, garmin: renderGarmin, report: renderReport, repdet: renderRepDet, pbs: renderPbs, pb: renderPb,
   gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet,
 };
 
 // The screens that show the bottom tabs, and where each tab goes.
 // Every screen shows the tabs; a deeper screen lights the tab it belongs to.
 const TAB_OF = {
-  home: "home", start: "train", exercise: "train", pick: "train", activities: "activities", reports: "progress", report: "progress", repdet: "progress", pbs: "progress", pb: "progress",
+  home: "home", start: "train", exercise: "train", pick: "train", activities: "activities", report: "progress", repdet: "progress", pbs: "progress", pb: "progress",
   settings: "settings", setup: "settings", edit: "settings", backup: "settings", signin: "settings", garmin: "settings",
   gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings",
 };
-const TAB_GO_SCREENS = { home: 1, start: 1, activities: 1, reports: 1, settings: 1 };
-const TAB_GO = { home: "home", train: "start", activities: "activities", progress: "reports", settings: "settings" };
+const TAB_GO_SCREENS = { home: 1, start: 1, activities: 1, settings: 1 };
+const TAB_GO = { home: "home", train: "start", activities: "activities", progress: "report", settings: "settings" };
 
 function render() {
   syncTimers();
@@ -295,7 +295,7 @@ function render() {
   document.body.classList.toggle("onpb", screen === "pbs" || screen === "pb");
   if (!tab) return;
   app.insertAdjacentHTML("beforeend", tabsHtml(tab));
-  document.querySelectorAll("#tabs button").forEach((b) => { b.onclick = () => { if (screen === "exercise" || screen === "pick") panels = []; if (screen !== TAB_GO[b.dataset.tab]) go(TAB_GO[b.dataset.tab]); }; });
+  document.querySelectorAll("#tabs button").forEach((b) => { b.onclick = () => { if (screen === "exercise" || screen === "pick") panels = []; if (b.dataset.tab === "progress") { if (screen !== "report" || repFrom !== "progress") openProgress(); } else if (screen !== TAB_GO[b.dataset.tab]) go(TAB_GO[b.dataset.tab]); }; });
 }
 
 function go(name) {
@@ -307,7 +307,7 @@ function go(name) {
 
 function goBack() {
   if (screen === "exercise") panels = [];
-  go(screen === "report" ? repFrom : screen === "pbs" ? (pbFrom === "home" ? "home" : "reports") : BACK[screen]);
+  go(screen === "report" ? "home" : screen === "pbs" ? (pbFrom === "home" ? "home" : "report") : BACK[screen]);
 }
 
 // The phone's back button or gesture steps back one screen instead of closing the app.
@@ -315,7 +315,7 @@ function armBack() {
   if (!history.state || !history.state.armed) history.pushState({ armed: true }, "");
 }
 window.addEventListener("popstate", () => {
-  if (!(screen in TAB_GO_SCREENS)) goBack();   // on a tab screen, back leaves the app as usual
+  if (!(screen in TAB_GO_SCREENS) && !(screen === "report" && repFrom === "progress")) goBack();   // on a tab screen, back leaves the app as usual
 });
 
 // The exercises to show now (the common ones until "Show less common" is tapped) and that button.
@@ -331,7 +331,7 @@ const headTop = (title, extra = "") => '<div class="head top"><div class="headro
 
 function renderHome() {
   const L = blocks();
-  const tiles = [["Training", "dumb", "start"], ["Progress", "chart", "reports"], ["Activities", "act", "activities"], ["Goals", "target", null], ["Set up", "gear", "setup"], ["Coming soon", "plus", null]];
+  const tiles = [["Training", "dumb", "start"], ["Progress", "chart", "progress"], ["Activities", "act", "activities"], ["Goals", "target", null], ["Set up", "gear", "setup"], ["Coming soon", "plus", null]];
   const gymBox = '<div class="gymsel">' + selectHtml("gymSel", optionsHtml(gyms().map((g) => g.id), curGym(), (id) => esc(gymName(id)))) + "</div>";
   const o = overview(db, overviewPeriod);
   const when = PERIOD_WORDS[overviewPeriod];
@@ -346,7 +346,7 @@ function renderHome() {
     [["Strength", icon("dumb"), String(o.strength), "sessions " + when], ["Walking", icon("act"), kmText(o.walkKm), miText(o.walkKm) + " " + when],
       ["Activities", icon("chart"), String(o.activities), when], ["Personal bests", icon("trophy"), String(o.bests), when]]
       .map(([label, ic, val, sub], i) => '<button class="tile" id="stat' + i + '">' + ic + '<span class="cap">' + label + '</span><span class="val">' + val + '</span><small>' + sub + "</small></button>").join("") + "</div>";
-  tiles.forEach(([, , to], i) => { if (to) $("nav" + i).onclick = () => go(to); });
+  tiles.forEach(([, , to], i) => { if (to) $("nav" + i).onclick = () => (to === "progress" ? openProgress() : go(to)); });
   TILE_TYPES.forEach((types, i) => { $("stat" + i).onclick = () => drill(types); });
   $("stat3").onclick = () => openPbs("home");
   L.bind();
@@ -1858,7 +1858,7 @@ const REPORTS = [["act", "Activities", ["types", "gym"]], ["weight", "Weight", [
 let repTab = "act";
 let repPeriod = overviewPeriod;   // "day" only while zoomed in
 let repKey = periodKey(ukToday(), repPeriod);
-let repFrom = "reports";   // where Back goes: the list of reports, or Home after a tile
+let repFrom = "progress";   // "progress" = the Progress tab itself; "home" = opened from a Home tile (Back returns Home)
 // One period for Home and the reports: choosing it on either screen sets both.
 function usePeriod(p, key) {
   overviewPeriod = p; save(KEY.period, p);
@@ -1879,20 +1879,13 @@ const ZONE_NAME = ["Zone 0", "Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5"];
 const hm = (s) => { const m = Math.round(s / 60), h = Math.floor(m / 60); return h ? h + "h " + String(m % 60).padStart(2, "0") + "m" : m + "m"; };
 const zoneSecs = (d) => { const r = zoneRows(d.zones); return r.length ? [r[5].seconds, ...r.slice(0, 5).map((x) => x.seconds)] : [0, 0, 0, 0, 0, 0]; };
 
-// ---------- The list of reports ----------
-function renderReports() {
-  const v = viewReport(db, "week", periodKey(ukToday(), "week"));
-  const sum = {
-    act: () => { const n = v.data.activities.reduce((t, a) => t + a[2], 0); return n ? n + (n === 1 ? " activity" : " activities") : "Nothing logged"; },
-    weight: () => (v.data.weightKg > 0 ? weightText(v.data.weightKg) : "No weight logged"),
-    heart: () => (v.data.zones ? hms(v.data.zones.durationS) + " with heart rate" : "No heart-rate data"),
-  };
-  const L = blocks();
-  const wk = periodRange(periodKey(ukToday(), "week"), "week"), pbWeek = pbRecords(pbGroups(db), wk[0], wk[1]).length;
-  app.innerHTML = headTop("Progress") +
-    L.items("repList", [...REPORTS.map(([id, label]) => ["<b>" + label + "</b><small>This week: " + esc(sum[id]()) + "</small>", () => { repTab = id; repFrom = "reports"; repPick = null; go("report"); }]),
-      ["<b>Personal bests</b><small>This week: " + pbWeek + (pbWeek === 1 ? " record" : " records") + "</small>", () => openPbs("reports")]]);
-  L.bind();
+// ---------- Progress ----------
+// The Progress tab opens the report summary on Activities with nothing filtered.
+function openProgress() {
+  repTab = "act"; repFrom = "progress"; repPick = null; repZones = [];
+  repFilter = { act: {}, weight: {}, heart: {} };
+  usePeriod(overviewPeriod, periodKey(ukToday(), overviewPeriod));
+  go("report");
 }
 
 // ---------- One report ----------
@@ -1923,7 +1916,7 @@ function renderReport() {
   const tabs = L.chips("repTabs", REPORTS.map(([id, label]) => [label, id === repTab, () => { repTab = id; repPick = null; render(); }]), "choices repsw", "mt8");
   const kinds = L.chips("repPeriods", REPORT_PERIODS.map((p) => [PERIOD_LABEL[p], p === repPeriod, () => { repPick = null; setRepPeriod(p); }]), "choices sm fit", "mt8");
   const rows = repTileRows(whole);
-  const tiles = '<div class="pbtiles" style="grid-template-columns:repeat(' + rows.length + ',1fr)">' + rows.map(([id, label, text, color]) =>
+  const tiles = '<div class="pbtiles" style="grid-template-columns:repeat(' + rows.length + ',minmax(0,1fr))">' + rows.map(([id, label, text, color]) =>
     '<button data-reptile="' + id + '"' + (chosen.includes(id) || chosen.includes(String(id)) ? ' class="active"' : "") + '><b>' + esc(text) + "</b><span>" + '<i style="background:' + color + '"></i>' + esc(label) + "</span></button>").join("") + "</div>";
   let chart = "", card = "", below = "";
   const label = pick ? pick.short : PERIOD_WORDS[repPeriod];
@@ -1951,7 +1944,7 @@ function renderReport() {
       '<tr class="tot"><td>Total</td><td>' + hms(total) + "</td><td></td></tr></table></div>";
   }
   const summary = '<button class="readcard" id="repDet"><span><small>' + esc(card[0]) + "</small><b>" + esc(card[1]) + '</b></span><span class="go">Details &rsaquo;</span></button>';
-  app.innerHTML = '<div class="pbs rpt">' + subHead("Reports", repFrom === "home" ? "Home" : "Progress") + tabs + kinds +
+  app.innerHTML = '<div class="pbs rpt">' + (repFrom === "home" ? subHead("Reports", "Home") : headTop("Progress", '<button class="mini" id="repPbs">Personal bests &rsaquo;</button>')) + tabs + kinds +
     '<div class="repnav"><button id="repPrev" aria-label="Earlier"' + (atStart ? " disabled" : "") + '>&lsaquo;</button><b>' + esc(v.label) +
     '</b><button id="repNext" aria-label="Later"' + (atEnd ? " disabled" : "") + ">&rsaquo;</button></div>" + tiles +
     (v.children.length ? '<div class="chartbox">' + chart + "</div>" + summary : muted("Nothing logged in this period.")) + below + "</div>";
@@ -1961,6 +1954,7 @@ function renderReport() {
     repPrev: () => { repKey = shiftKey(repKey, repPeriod, -1); repPick = null; render(); },
     repNext: () => { repKey = shiftKey(repKey, repPeriod, 1); repPick = null; render(); },
     repDet: () => go("repdet"),
+    repPbs: () => openPbs("progress"),
   });
   app.querySelectorAll("[data-reptile]").forEach((b) => {
     b.onclick = () => {

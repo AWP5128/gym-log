@@ -319,3 +319,10 @@ body.ontrain, body.onpb { padding-bottom: 0; }
 .rpt .readcard .go { color: var(--blue-ink); font-weight: 600; white-space: nowrap; }
 .rpt .scroll .zt { margin-top: 0; }
 .rpt .zt th, .rpt .zt td { padding: 4px 4px; }
+.rpt .choices button { height: 34px; padding-top: 0; padding-bottom: 0; white-space: nowrap; }
+.rpt .repsw button { height: 38px; }
+.rpt .pbtiles { height: 56px; }
+.rpt .pbtiles button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.rpt .chartbox { height: 195px; box-sizing: border-box; }
+.rpt > * { flex-shrink: 0; }
+.rpt > .scroll { flex-shrink: 1; min-height: 0; }
