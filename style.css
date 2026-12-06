@@ -90,7 +90,6 @@ button.item small { display: block; color: var(--sub); font-size: 0.9rem; margin
 .zt th, .zt td { padding: 7px 4px; text-align: right; }
 .zt th:first-child, .zt td:first-child { text-align: left; }
 .zt th { color: var(--sub); font-weight: 400; font-size: 0.8rem; }
-.zt tr.tot td { font-weight: 600; border-top: 1px solid var(--line); }
 .note { background: var(--blue-soft); border-radius: 10px; padding: 10px 12px; margin-top: 12px; color: var(--blue-ink); }
 .other { display: flex; gap: 8px; margin-top: 8px; }
 .other input { flex: 1; min-width: 0; font-size: 1rem; }
@@ -318,7 +317,7 @@ body.ontrain, body.onpb { padding-bottom: 0; }
 .rpt .readcard b { font-size: 1.15rem; color: var(--gold); }
 .rpt .readcard .go { color: var(--blue-ink); font-weight: 600; white-space: nowrap; }
 .rpt .scroll .zt { margin-top: 0; }
-.rpt .zt th, .rpt .zt td { padding: 4px 4px; }
+.rpt .zt th, .rpt .zt td { padding: 2px 4px; }
 .rpt .choices button { height: 34px; padding-top: 0; padding-bottom: 0; white-space: nowrap; }
 .rpt .repsw button { height: 38px; }
 .rpt .pbtiles { height: 56px; }

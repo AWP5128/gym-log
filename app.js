@@ -1876,7 +1876,6 @@ function setRepPeriod(p) {
 const timeTick = (s) => (s >= 3600 ? Math.round(s / 360) / 10 + "h" : Math.round(s / 60) + "m");
 // Zone names on the tiles and the table: "Zone 0" is time below zone 1.
 const ZONE_NAME = ["Zone 0", "Zone 1", "Zone 2", "Zone 3", "Zone 4", "Zone 5"];
-const hm = (s) => { const m = Math.round(s / 60), h = Math.floor(m / 60); return h ? h + "h " + String(m % 60).padStart(2, "0") + "m" : m + "m"; };
 const zoneSecs = (d) => { const r = zoneRows(d.zones); return r.length ? [r[5].seconds, ...r.slice(0, 5).map((x) => x.seconds)] : [0, 0, 0, 0, 0, 0]; };
 
 // ---------- Progress ----------
@@ -1938,10 +1937,9 @@ function renderReport() {
     chart = stackChart({ bars: v.children.map((c) => { const s = zoneSecs(c.data); return { key: c.key, label: c.short, values: zs.map((i) => s[i]), text: timeTick(zs.reduce((n, i) => n + s[i], 0)) }; }),
       colors: zs.map((i) => ZONE_COLOR[i]), tick: timeTick, picked: repPick, name: "Time in each heart-rate zone per " + CHILD[v.period] });
     const s = zoneSecs(d), total = zs.reduce((n, i) => n + s[i], 0);
-    card = [label, hm(total)];
+    card = [label, hms(total)];
     below = '<div class="scroll"><table class="zt"><tr><th>' + esc(label) + "</th><th>Time</th><th>Share</th></tr>" +
-      zs.map((i) => "<tr><td><i style=\"background:" + ZONE_COLOR[i] + '"></i>' + ZONE_NAME[i] + "</td><td>" + hms(s[i]) + "</td><td>" + (total ? Math.round((s[i] / total) * 100) : 0) + "%</td></tr>").join("") +
-      '<tr class="tot"><td>Total</td><td>' + hms(total) + "</td><td></td></tr></table></div>";
+      zs.map((i) => "<tr><td><i style=\"background:" + ZONE_COLOR[i] + '"></i>' + ZONE_NAME[i] + "</td><td>" + hms(s[i]) + "</td><td>" + (total ? Math.round((s[i] / total) * 100) : 0) + "%</td></tr>").join("") + "</table></div>";
   }
   const summary = '<button class="readcard" id="repDet"><span><small>' + esc(card[0]) + "</small><b>" + esc(card[1]) + '</b></span><span class="go">Details &rsaquo;</span></button>';
   app.innerHTML = '<div class="pbs rpt">' + (repFrom === "home" ? subHead("Reports", "Home") : headTop("Progress", '<button class="mini" id="repPbs">Personal bests &rsaquo;</button>')) + tabs + kinds +
