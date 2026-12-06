@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReport, REPORT_PERIODS, PERIOD_LABEL, periodKey, periodLabel, weightText, hms, merge, periodRange, shiftKey, viewReport, zoneRows, firstDay, filterCount, muscleList } from "./reports.js";
+import { buildReport, REPORT_PERIODS, PERIOD_LABEL, periodKey, periodLabel, weightText, hms, merge, periodRange, shiftKey, viewReport, zoneRows, firstDay, muscleList } from "./reports.js";
 
 // A small saved db: two gyms, one person. Dates are workout dates; sets belong to a workout exercise.
 const empty = () => ({ tables: { workout: [], workout_type: [], workout_exercise: [], logged_set: [], gym_equipment: [], exercise: [], garmin_activity: [] } });
@@ -412,10 +412,6 @@ test("filters combine, and viewReport and the week totals use them", () => {
   assert.equal(v.children.find((c) => c.key === "2026-11-21").data.weightKg, 0);
 });
 
-test("filterCount counts groups with something chosen; muscleList is biggest first", () => {
-  assert.equal(filterCount({}), 0);
-  assert.equal(filterCount({ types: [], muscles: [], gym: "" }), 0);
-  assert.equal(filterCount({ types: ["legs", "arms"], gym: "g1" }), 2);
-  assert.equal(filterCount({ types: ["legs"], muscles: ["Quads"], gym: "g1" }), 3);
+test("muscleList is biggest first", () => {
   assert.deepEqual(muscleList(filtered()), ["Quads", "Biceps"]);
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pairChart, axis, compact, stackChart, legend, rowBars } from "./charts.js";
+import { pairChart, axis, compact, stackChart } from "./charts.js";
 
 test("axis: a clean top and three ticks; whole numbers for counts", () => {
   assert.deepEqual(axis(0), { max: 1, ticks: [0, 0.5, 1] });
@@ -52,16 +52,6 @@ test("stackChart: a taller value draws a taller bar, in the right order, with a 
   assert.equal(Number(rect[2]), 118.4);
   assert.ok(Math.abs(Number(rect[1]) - Number(top[2]) - 2) < 1e-9, "2 px between the segments");
   assert.ok(Math.abs(Number(top[2]) - 20 - 27.6) < 1e-9, "the top segment ends at the top of the plot");
-});
-
-test("legend and rowBars: names, colours, widths scaled to the longest, text escaped", () => {
-  assert.ok(legend([["Legs", "#123456"]]).includes("background:#123456"));
-  assert.ok(legend([["A<b>", "#123456"]]).includes("A&lt;b&gt;"));
-  const html = rowBars([{ name: "Quads", value: 100, text: "100", color: "#111111" }, { name: "Calves", value: 25, text: "25", color: "#111111" }, { name: "None", value: 0, text: "0", color: "#111111" }]);
-  assert.ok(html.includes("width:100%"));
-  assert.ok(html.includes("width:25%"));
-  assert.ok(html.includes("width:0%"));
-  assert.equal(rowBars([]), '<div class="rows"></div>');
 });
 
 test("theme colours (CSS variables) are drawn as a style so they follow light and dark; plain colours stay attributes", () => {

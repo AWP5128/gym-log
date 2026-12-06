@@ -4,7 +4,7 @@ import { sessionTypes, exercisesForGroup } from "./exercises.js";
 import { toNumber, manualPb } from "./settings.js";
 import { configOf, globalDefaultsOf, effectiveConfigOf, warmupRepsOf, ownWarmupRepsOf, savedExtraOf } from "./defaults.js";
 import {
-  makeSet, isLimbSet, setText, todaysSets, defaultsFor, removeLastSet, weightOptions, setsForGym, setsForExercise,
+  makeSet, isLimbSet, setText, todaysSets, defaultsFor, removeLastSet, weightOptions, setsForGym,
   isDoneToday, markDone, unmarkDone, weightCaption, idsWithHistory,
 } from "./log.js";
 import {
@@ -13,13 +13,13 @@ import {
 } from "./timer.js";
 import { hasExtras, extraOptions, totalWeight, splitForFrom } from "./extras.js";
 import {
-  isCardio, isCardioSet, makeCardioSet, todaysEntries, describeEntry, entryBoxes, makeMinutes, splitMinutes, describeTime,
+  isCardio, makeCardioSet, todaysEntries, describeEntry, entryBoxes, makeMinutes, splitMinutes, describeTime,
   setSpeed, clockText, chooseDuration, chooseStart, endOf,
 } from "./cardio.js";
 import { buildPins, addPin, removePin, hasPins } from "./stacks.js";
 import {
   exerciseList, convert, stepChoices, defaultStep, TYPES, typeInfoOf, WEIGHT_SET_TYPES, setIdFor, UNITS, GYM_DISTANCE_UNITS, DISTANCE_UNITS, unitsFor, visibleEntries, hiddenEntries, hideItem, restoreItem,
-  setDefaultUnit, addItem, updateItem, editItem, checkName, LIST_KINDS, listKindOf, listDefaultOf, setListDefault, kindCounts, chooseListKind, entriesOfKind, kindCountsOfEntries, isSmallList, commonFirst, hideWeightSet, restoreWeightSet, isSetHidden, hiddenSetIds, weightSetUsers, setWeightSetUnit, updateWeightSet, dumbbellWeights,
+  setDefaultUnit, addItem, updateItem, editItem, checkName, LIST_KINDS, listKindOf, listDefaultOf, setListDefault, kindCounts, chooseListKind, entriesOfKind, kindCountsOfEntries, isSmallList, commonFirst, hideWeightSet, restoreWeightSet, isSetHidden, weightSetUsers, setWeightSetUnit, updateWeightSet, dumbbellWeights,
 } from "./gym.js";
 import {
   migrateLegacy, supportsWarmup,
@@ -42,7 +42,7 @@ import { stackChart, pairChart, compact } from "./charts.js";
 import { pbGroups, pbCardGroup, cardBests, newBests, newBestLines, localDayOf, pbRecords, pbFirstDay, pbBuckets, mergeGroups, slotBest, recordText, chartValue, kgText, PB_CATS, PB_KINDS } from "./pbs.js";
 import { dedupe, matchActivities, importActivities, garminStatus, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
 import {
-  $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, subHead, wire, addItems, addChoices, sendFile, formHtml, bindForm, blocks, tabsHtml, icon,
+  $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, subHead, wire, addChoices, sendFile, formHtml, bindForm, blocks, tabsHtml, icon,
 } from "./ui.js";
 
 // ---------- Saved data ----------
@@ -1853,8 +1853,8 @@ let gar = { rows: [], dropped: 0 };
 const ACT_COLOR = { legs: "var(--viz-1)", arms: "var(--viz-2)", abs: "var(--viz-3)", cardio: "var(--viz-4)", golf: "var(--viz-5)", walking: "var(--viz-6)" };   // the one chart palette in style.css
 const ZONE_COLOR = ["var(--viz-neutral)", "var(--zone-1)", "var(--zone-2)", "var(--zone-3)", "var(--zone-4)", "var(--zone-5)"];   // below zone 1, then zones 1 to 5 (one blue; the harder the zone the stronger against the background)
 const SESSION_BARS = [["legs", "Legs"], ["arms", "Arms"], ["abs", "Abs"]];
-// The reports: id, name, and the filter groups each one offers.
-const REPORTS = [["act", "Activities", ["types", "gym"]], ["weight", "Weight", ["types", "muscles", "gym"]], ["heart", "Heart rate", ["types"]]];
+// The reports: id and name.
+const REPORTS = [["act", "Activities"], ["weight", "Weight"], ["heart", "Heart rate"]];
 let repTab = "act";
 let repPeriod = overviewPeriod;   // "day" only while zoomed in
 let repKey = periodKey(ukToday(), repPeriod);

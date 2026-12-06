@@ -227,7 +227,6 @@ export function viewReport(db, period, key, filter = {}) {
 }
 
 // How many groups of a filter have something chosen (for the Filter button), and the muscles there is data for, biggest first.
-export const filterCount = (f) => (f.types?.length ? 1 : 0) + (f.muscles?.length ? 1 : 0) + (f.gym ? 1 : 0);
 export const muscleList = (db) => merge(buildReport(db, "year")).byMuscle.map(([label]) => label);
 
 // The heart-rate table for one kind of activity ("all" or an activity type): a row per zone with its seconds and share of the time,

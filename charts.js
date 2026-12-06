@@ -74,17 +74,6 @@ export function stackChart({ bars, colors, tick = compact, integer = false, tap 
   return svg + '<line x1="' + left + '" x2="' + (W - right) + '" y1="' + base + '" y2="' + base + '" style="stroke:var(--sub)" stroke-width="1"/></svg>';
 }
 
-// Colour keys for two or more series: [[name, colour]].
-export const legend = (items) =>
-  '<div class="legend">' + items.map(([name, color]) => '<span><i style="background:' + color + '"></i>' + esc(name) + "</span>").join("") + "</div>";
-
-// Horizontal bars, one row each: rows [{ name, value, text, color }]. The longest value fills the track.
-export function rowBars(rows) {
-  const max = Math.max(0, ...rows.map((r) => r.value));
-  return '<div class="rows">' + rows.map((r) =>
-    '<div class="rb"><span class="rn">' + esc(r.name) + '</span><span class="rt"><i style="width:' + (r.value > 0 && max > 0 ? Math.max(2, r1((r.value / max) * 100)) : 0) + "%;background:" + r.color + '"></i></span><span class="rv">' + esc(r.text) + "</span></div>").join("") + "</div>";
-}
-
 // Grouped bars for the personal bests of one exercise: one slot per period, up to two bars in each (one per kind of record).
 // slots: [{ key, short }]; items: [{ values: [number or null per slot], color, side: "L" or "R", shared }]. Each item has its own axis (left or right)
 // unless shared is set (bodyweight: set and session on one axis). picked: { key, i } is outlined. Every bar can be tapped (data-key, data-i).
