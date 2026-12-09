@@ -110,7 +110,6 @@ export function matchActivities(acts, db, personId) {
   return out;
 }
 
-export const summarise = (proposals) => proposals.reduce((n, p) => ({ ...n, [p.status]: (n[p.status] ?? 0) + 1 }), {});
 
 // The garmin_activity row for an activity (the watch's own readings, as recorded) with the links it was given.
 export const garminRow = (personId, p) => {

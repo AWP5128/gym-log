@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { SCHEMA_VERSION, TABLES, migrateToV4, fromV4, exerciseTables, OUTDOOR_TYPES } from "./schema4.js";
 import { emptyStore, cleanStore, migrateLegacy, addGym, personalOf, defaultsOf } from "./store.js";
 import { updateItem, hideItem, hideWeightSet, addItem } from "./gym.js";
-import { makeSet, bestSet, personalBests } from "./log.js";
+import { makeSet } from "./log.js";
 import { exercises } from "./exercises.js";
 
 // Key order does not matter, undefined values do not count (as in saved JSON); array order does.
@@ -162,21 +162,6 @@ test("no logged set is lost, and the order, gym and values come back", () => {
     assert.equal(back[i].mode, orig.mode);
     assert.equal(back[i].gymId, orig.gymId ?? "main");   // an old set with no gym is the first gym's
   });
-});
-
-test("bests are unchanged: here and ever, for every exercise that was logged", () => {
-  const { s, hotelId } = richStore();
-  const list = sets({ hotel: hotelId });
-  const back = fromV4(migrateToV4({ store: s, sets: list }).v4).sets;
-  const ids = [...new Set(list.map((x) => x.exerciseId))];
-  for (const id of ids) {
-    assert.deepEqual(bestSet(back, id), bestSet(list, id), id + " ever");
-    for (const gymId of ["main", hotelId]) {
-      assert.deepEqual(bestSet(back, id, null, { gymId }), bestSet(list, id, null, { gymId }), id + " at " + gymId);
-    }
-  }
-  const ex = exercises.find((e) => e.id === "leg-press");
-  assert.deepEqual(personalBests(back, ex, "main"), personalBests(list, ex, "main"));
 });
 
 test("sets are grouped into one workout per gym per day, with a session part for each kind", () => {

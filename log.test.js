@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   makeSet, todaysSets, defaultsFor, weightOptions, removeLastSet,
-  beats, bestSet, isNewPb, isDoneToday, markDone, unmarkDone,
+  isDoneToday, markDone, unmarkDone,
 } from "./log.js";
 
 // Local-time dates, so the tests behave the same in any time zone.
@@ -113,52 +113,6 @@ test("removeLastSet removes only the latest set of that exercise", () => {
 });
 
 // ---- personal best ----
-
-test("beats: heavier wins, same weight needs more reps", () => {
-  const w = (weight, reps) => ({ weight, reps });
-  assert.ok(beats(w(110, 1), w(100, 10)));
-  assert.ok(beats(w(100, 6), w(100, 5)));
-  assert.ok(!beats(w(100, 5), w(100, 5)));
-  assert.ok(!beats(w(90, 12), w(100, 5)));
-  assert.ok(beats(w(1, 1), null));
-});
-
-test("bestSet finds the heaviest logged set, ties by reps", () => {
-  const sets = [mk(100, 5), mk(120, 3), mk(120, 4), mk(110, 8)];
-  assert.deepEqual(bestSet(sets, "leg-press"), { weight: 120, reps: 4 });
-});
-
-test("bestSet is null with no sets and ignores other exercises", () => {
-  assert.equal(bestSet([], "leg-press"), null);
-  assert.equal(bestSet([chestSet()], "leg-press"), null);
-});
-
-test("bestSet includes a typed-in best from before the app", () => {
-  const typed = { weight: 150, reps: 3 };
-  assert.deepEqual(bestSet([mk(100, 5)], "leg-press", typed), typed);
-  assert.deepEqual(bestSet([], "leg-press", typed), typed);
-});
-
-test("bestSet ignores timed sets", () => {
-  assert.equal(bestSet([makeSet({ exerciseId: "leg-press", minutes: 20 })], "leg-press"), null);
-});
-
-test("isNewPb is false for the very first set", () => {
-  assert.equal(isNewPb([], "leg-press", null, mk(100, 5)), false);
-});
-
-test("isNewPb is true when a set beats the best, false when it does not", () => {
-  const sets = [mk(100, 5)];
-  assert.equal(isNewPb(sets, "leg-press", null, mk(110, 5)), true);
-  assert.equal(isNewPb(sets, "leg-press", null, mk(100, 5)), false);
-  assert.equal(isNewPb(sets, "leg-press", null, mk(90, 8)), false);
-});
-
-test("isNewPb compares against a typed-in best", () => {
-  const typed = { weight: 150, reps: 3 };
-  assert.equal(isNewPb([], "leg-press", typed, mk(160, 1)), true);
-  assert.equal(isNewPb([], "leg-press", typed, mk(140, 5)), false);
-});
 
 // ---- done today ----
 

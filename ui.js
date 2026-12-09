@@ -27,7 +27,6 @@ export const box = (title, inner) => '<div class="panel"><strong>' + title + "</
 export const muted = (html, extra = "") => '<div class="muted' + (extra ? " " + extra : "") + '">' + html + "</div>";
 export const ghostBtn = (id, html, extra = "") =>
   '<button class="ghost' + (extra ? " " + extra : "") + '" id="' + id + '">' + html + "</button>";
-export const backBtn = (label = "Back") => ghostBtn("back", "&larr; " + label, "mt0");
 // The header of every screen below a tab: a back chevron and the title. A custom back label ("Back without saving") becomes a short note under the title.
 export const subHead = (title, label = "Back") =>
   '<div class="head top subscreen"><div class="headrow"><button class="back" id="back" aria-label="' + label + '">&lsaquo;</button><h1>' + title + "</h1></div>" +

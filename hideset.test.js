@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  hideWeightSet, restoreWeightSet, isSetHidden, hiddenSetIds, visibleEntries, hiddenEntries, exerciseList, hideItem,
+  hideWeightSet, restoreWeightSet, isSetHidden, visibleEntries, hiddenEntries, exerciseList, hideItem,
   checkName, setWeightSetUnit, weightSetUsers, makeWeightSet,
 } from "./gym.js";
 import { emptyStore, cleanStore } from "./store.js";
@@ -14,7 +14,6 @@ test("hiding the dumbbells hides every exercise that uses them, and restoring br
   assert.ok(users.length > 5);
   const h = hideWeightSet(g, "dumbbells");
   assert.equal(isSetHidden(h, "dumbbells"), true);
-  assert.deepEqual(hiddenSetIds(h), ["dumbbells"]);
   for (const id of users) {
     assert.equal(visibleEntries(h).some(([k]) => k === id), false);
     assert.equal(exerciseList(h).some((e) => e.id === id), false);

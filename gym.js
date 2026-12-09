@@ -22,15 +22,14 @@ export const UNITS = ["kg", "lb"];
 // The equipment types, and everything the rest of the code needs to know about each one (so a new type is one line):
 //   label       the name in the Type lists          addLabel / listLabel   other names on the Add and Gym screens
 //   kind        which exercise-list chip it is under (machines, dumbbells, barbell, bodyweight)
-//   gymBest     keeps a personal best for each gym as well as the best ever
 //   caption     what the main weight list is called on the exercise card
 //   weightSet   the id of the gym weight set it uses (dumbbells, barbell), or null  setName   that set's default name
 //   distance    logs a distance (km, mi, m) instead of a weight   barLike   counts in main steps of 10 with small extras
 export const TYPES = [
-  { id: "stack", label: "Stack machine", kind: "machines", gymBest: true, caption: "Stack" },
+  { id: "stack", label: "Stack machine", kind: "machines", caption: "Stack" },
   { id: "dumbbell", label: "Dumbbells", kind: "dumbbells", weightSet: "dumbbells", setName: "Dumbbells", addLabel: "Dumbbell exercise", listLabel: "Dumbbells List" },
   { id: "barbell", label: "Barbell", kind: "barbell", weightSet: "barbell", setName: "Barbell", addLabel: "Barbell exercise", listLabel: "Barbell List", barLike: true },
-  { id: "plate", label: "Plate-loaded machine", kind: "machines", gymBest: true, barLike: true },
+  { id: "plate", label: "Plate-loaded machine", kind: "machines", barLike: true },
   { id: "bodyweight", label: "Body weight", kind: "bodyweight" },
   { id: "cardio", label: "Cardio machine", kind: "machines", distance: true },
 ];
@@ -283,7 +282,6 @@ export const visibleEntries = (gym) => Object.entries(gym.equipment || {}).filte
 export const hiddenEntries = (gym) => Object.entries(gym.equipment || {}).filter(([, i]) => isHidden(i) && !inHiddenSet(gym, i));
 export const hideWeightSet = (gym, id) => updateWeightSet(gym, id, { hidden: true });
 export const restoreWeightSet = (gym, id) => updateWeightSet(gym, id, { hidden: null });
-export const hiddenSetIds = (gym) => Object.keys(gym.weightSets || {}).filter((id) => isSetHidden(gym, id));
 
 // ---------- Units ----------
 // ---------- Dumbbell weights ----------

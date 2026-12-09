@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, backBtn, subHead, icon, TABS, tabsHtml,
+  esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, subHead, icon, TABS, tabsHtml,
 } from "./ui.js";
 
 test("esc makes text safe for a page and copes with empty values", () => {
@@ -43,8 +43,6 @@ test("layout helpers wrap their content", () => {
 test("buttons carry their id, text and optional extra class", () => {
   assert.equal(ghostBtn("x", "Go"), '<button class="ghost" id="x">Go</button>');
   assert.equal(ghostBtn("x", "Go", "mt0"), '<button class="ghost mt0" id="x">Go</button>');
-  assert.equal(backBtn(), '<button class="ghost mt0" id="back">&larr; Back</button>');
-  assert.equal(backBtn("Back without saving"), '<button class="ghost mt0" id="back">&larr; Back without saving</button>');
 });
 test("the bottom tabs: five of them, the open one marked, every icon drawn", () => {
   assert.deepEqual(TABS.map((t) => t[0]), ["home", "train", "activities", "progress", "settings"]);

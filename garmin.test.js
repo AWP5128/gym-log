@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { openDb, rowsOf, gymsOf, putSets } from "./db.js";
 import { TABLES } from "./schema4.js";
 import { makeSet } from "./log.js";
-import { dedupe, matchActivities, importActivities, summarise, garminRow, garminStatus, NEAR_MS } from "./garmin.js";
+import { dedupe, matchActivities, importActivities, garminRow, garminStatus, NEAR_MS } from "./garmin.js";
 
 // A small saved db: one person, one gym, and workouts shaped like real ones (times only, no real data).
 const at = (day, hm) => `2026-11-${day}T${hm}:00.000Z`;
@@ -141,8 +141,7 @@ test("a golf round a workout already holds is linked, not duplicated", () => {
   assert.deepEqual([r.status, r.workoutId, r.workoutTypeId], ["match", "awp:main:2026-11-21", "awp:main:2026-11-21:golf"]);
 });
 
-test("summarise counts by status and garminRow leaves blanks out", () => {
-  assert.deepEqual(summarise([{ status: "match" }, { status: "match" }, { status: "none" }]), { match: 2, none: 1 });
+test("garminRow leaves blanks out", () => {
   const row = garminRow("awp", { act: act({ id: 3, type: "walking", start: at("20", "10:00"), distanceM: NaN, calories: undefined }) });
   assert.ok(!("distanceM" in row) && !("calories" in row) && !("workoutId" in row));
 });
