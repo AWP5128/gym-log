@@ -21,6 +21,7 @@
 import { convert } from "./gym.js";
 import { muscleOf, muscleLabel } from "./superset.js";
 import { typeName } from "./garmin.js";
+import { OUTDOOR_TYPES } from "./schema4.js";
 
 export const ACTIVITY_TYPES = [["legs", "Legs"], ["arms", "Arms"], ["abs", "Abs"], ["cardio", "Cardio"], ["golf", "Golf"], ["walking", "Walking"]];
 const SESSIONS = [["legs", "Legs"], ["arms", "Arms"], ["abs", "Abs"]];
@@ -90,7 +91,16 @@ export function buildReport(db, period, filter = {}) {
     return rows.get(key);
   };
 
+  // Golf and walking count once for EACH watch activity (two walks in a day are two walks, though the day has one workout row for them);
+  // a golf or walking workout with no watch activity on its day still counts once. Everything else counts once per day and type.
+  const outdoor = new Set(OUTDOOR_TYPES.map((o) => o.id));
   const seen = new Set();
+  for (const g of t.garmin_activity) {
+    if (!g.start || !outdoor.has(g.activityType) || !typeOk([g.activityType]) || !gymOk(workoutGym.get(g.workoutId))) continue;
+    const day = ukDay(g.start);
+    seen.add(day + "|" + g.activityType);
+    add(at(day).act, g.activityType, 1);
+  }
   for (const wt of wtype.values()) {
     if (!wt.date || !wt.type || !typeOk([wt.type]) || !gymOk(wt.gym) || seen.has(wt.date + "|" + wt.type)) continue;
     seen.add(wt.date + "|" + wt.type);

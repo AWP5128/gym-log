@@ -376,7 +376,7 @@ test("type filter: counts, weight by session and watch activities follow the cho
   assert.equal(total(arms, "weightKg"), 200);
   assert.equal(total(arms.map((r) => ({ d: r.zones?.durationS })), "d"), 3000);    // the linked arms one and the unlinked strength one
   const two = buildReport(db, "day", { types: ["golf", "cardio"] });
-  assert.deepEqual(counts(two), {});
+  assert.deepEqual(counts(two), { golf: 1 });                                       // the golf round from the watch counts as one (the elliptical is not an activity type here)
   assert.equal(total(two.map((r) => ({ d: r.zones?.durationS })), "d"), 4600);     // golf and elliptical
   assert.equal(total(two, "weightKg"), 0);
 });
@@ -414,4 +414,27 @@ test("filters combine, and viewReport and the week totals use them", () => {
 
 test("muscleList is biggest first", () => {
   assert.deepEqual(muscleList(filtered()), ["Quads", "Biceps"]);
+});
+
+test("two walks or two golf rounds in one day count as two, though the day has one workout row for each", () => {
+  const db = make({
+    visits: [{ gym: "out", date: "2026-11-21", type: "walking" }, { gym: "out", date: "2026-11-21", type: "golf" }, { gym: "g1", date: "2026-11-21", type: "legs", exercises: ["a"] }],
+    garmin: [
+      { ...act("1", "walking", "2026-11-21T10:00:00Z", 3000), workoutId: "p:out:2026-11-21" },
+      { ...act("2", "walking", "2026-11-21T14:30:00Z", 7200), workoutId: "p:out:2026-11-21" },
+      { ...act("3", "golf", "2026-11-21T07:00:00Z", 9000), workoutId: "p:out:2026-11-21" },
+      { ...act("4", "golf", "2026-11-21T15:00:00Z", 9000), workoutId: "p:out:2026-11-21" },
+    ],
+  });
+  assert.deepEqual(buildReport(db, "day")[0].activities, [["legs", "Legs", 1], ["golf", "Golf", 2], ["walking", "Walking", 2]]);
+  assert.deepEqual(buildReport(db, "day", { types: ["walking"] })[0].activities, [["walking", "Walking", 2]]);
+});
+
+test("a golf or walking workout with no watch activity on its day still counts once", () => {
+  const db = make({
+    visits: [{ gym: "out", date: "2026-11-20", type: "walking" }, { gym: "out", date: "2026-11-21", type: "walking" }],
+    garmin: [{ ...act("1", "walking", "2026-11-21T10:00:00Z", 3000), workoutId: "p:out:2026-11-21" }],
+  });
+  const days = buildReport(db, "day");
+  assert.deepEqual(days.map((d) => [d.key, d.activities]), [["2026-11-21", [["walking", "Walking", 1]]], ["2026-11-20", [["walking", "Walking", 1]]]]);
 });

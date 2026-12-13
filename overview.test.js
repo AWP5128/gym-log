@@ -128,7 +128,7 @@ test("All adds every year together, from the first day to today", () => {
   db.tables.garmin_activity.push({ id: "w1", activityType: "walking", start: "2025-01-05T10:00:00Z", distanceM: 3000 });
   const o = overview(db, "all", TODAY);
   assert.equal(o.strength, 2);
-  assert.equal(o.activities, 3);   // the watch walk is not a logged workout
+  assert.equal(o.activities, 4);   // the watch walk counts as an activity (one for each watch activity), with or without a workout row
   assert.equal(o.walkKm, 3);
   assert.deepEqual(overview(empty(), "all", TODAY), { strength: 0, activities: 0, walkKm: 0, bests: 0 });
   assert.equal(PERIOD_WORDS.all, "all time");
