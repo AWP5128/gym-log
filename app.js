@@ -199,9 +199,11 @@ function wholeOrNull(text) {
 // The workout starts by itself when you open an exercise and stops when you tap End workout.
 // A machine's clock runs while it is on the logging page (or the superset picker) and is not
 // finished. Times come from the clock, so they stay right when the phone sleeps.
+// One clock per exercise at each gym (the same exercise at another gym has its own).
+const mkey = (id) => curGym() + "|" + id;
 function syncTimers() {
   const want = (screen === "exercise" || screen === "pick")
-    ? panels.filter((p) => !isDoneToday(done, p.ex.id) && !isStopped(workout, p.ex.id)).map((p) => p.ex.id)
+    ? panels.filter((p) => !isDoneToday(done, p.ex.id, curGym()) && !isStopped(workout, mkey(p.ex.id))).map((p) => mkey(p.ex.id))
     : [];
   if (want.length > 0 && !isRunning(workout)) workout = startWorkout(Date.now());
   if (!isRunning(workout)) return;
@@ -390,8 +392,8 @@ const choose = (change) => { Object.assign(session, change); listKind = null; sh
 function renderStart() {
   const t = typeInfo(session.type);
   const all = sessionPool().filter(inLists).map(personal);   // this session's exercises, plus pull-ups on a legs or arms day
-  const finished = all.filter((e) => isDoneToday(done, e.id));
-  const open = all.filter((e) => !isDoneToday(done, e.id));
+  const finished = all.filter((e) => isDoneToday(done, e.id, curGym()));
+  const open = all.filter((e) => !isDoneToday(done, e.id, curGym()));
   // One kind of exercise at a time keeps the list short (machines, dumbbells, barbells, body weight).
   const present = LIST_KINDS.map((k) => k.id).filter((k) => all.some((e) => listKindOf(e) === k));
   const openCounts = kindCounts(open);
@@ -558,7 +560,7 @@ function panelHead(p, i, limbBox) {
   return '<div class="head' + (single ? " top" : "") + '"><div class="headrow">' +
     (single ? '<button class="back" id="back" aria-label="Back">&lsaquo;</button>' : '<button class="back" id="remove' + i + '" aria-label="Remove">&times;</button>') +
     "<h1>" + esc(e.name) + "</h1>" + limbBox +
-    '<span class="tm clock" data-t="m:' + esc(e.id) + '">' + formatTime(machineElapsed(workout, e.id, Date.now())) + "</span></div></div>";
+    '<span class="tm clock" data-t="m:' + esc(mkey(e.id)) + '">' + formatTime(machineElapsed(workout, mkey(e.id), Date.now())) + "</span></div></div>";
 }
 
 // The logging screen: the sets so far (Undo beside them), then the weight and reps, then notes and bests.
@@ -574,7 +576,7 @@ function panelHtml(p, i) {
   const progress = complete
     ? "All " + totalSets + " sets done"
     : "Set " + (today.length + 1) + " of " + totalSets + (hasWarmup && today.length === 0 ? " (warm-up)" : "");
-  const finished = isDoneToday(done, e.id);
+  const finished = isDoneToday(done, e.id, curGym());
   const compact = panels.length > 1;
   const withExtras = hasExtras(e);
   const limbOn = canSingle(e) && p.single;
@@ -687,11 +689,11 @@ function bindPanel(p, i) {
     // Sets are saved as you log them. Finish marks only this exercise as done for today and takes it
     // off the list. If it was one of a superset, the other exercise stays on the page.
     finish: () => {
-      setDone(markDone(done, e.id));
+      setDone(markDone(done, e.id, curGym()));
       panels.splice(i, 1);
       go(panels.length === 0 ? "start" : "exercise");
     },
-    reopen: () => { setDone(unmarkDone(done, e.id)); render(); },
+    reopen: () => { setDone(unmarkDone(done, e.id, curGym())); render(); },
     // Take this exercise off the page without finishing it. Its sets are kept.
     remove: () => { panels.splice(i, 1); go("exercise"); },
   }, i);
@@ -713,10 +715,10 @@ function newCardioPanel(e) {
 
 // "End: 07:42" once the duration is known (typed, or the clock is stopped); until then Stop decides it.
 function cardioEndText(p) {
-  const stopped = isStopped(workout, p.ex.id);
-  const d = chooseDuration(toNumber(p.min), toNumber(p.sec), stopped ? machineElapsed(workout, p.ex.id, Date.now()) : 0);
+  const stopped = isStopped(workout, mkey(p.ex.id));
+  const d = chooseDuration(toNumber(p.min), toNumber(p.sec), stopped ? machineElapsed(workout, mkey(p.ex.id), Date.now()) : 0);
   if (!d) return "End: set when you press Stop";
-  const start = chooseStart({ text: p.startText, timerStart: machineStart(workout, p.ex.id), minutes: d.minutes });
+  const start = chooseStart({ text: p.startText, timerStart: machineStart(workout, mkey(p.ex.id)), minutes: d.minutes });
   return start ? "End: " + clockText(endOf(start, d.minutes)) : "End: check the start time";
 }
 
@@ -732,7 +734,7 @@ function cardioPanelHtml(p, i) {
     (lines.length > 0 ? lines.map((l) => "<div>Best " + esc(l.name.toLowerCase()) + " here <b>" + esc(l.text) + "</b></div>").join("") : "<div>No personal best yet</div>") + "</div>";
   const notes = cfg.notes ? '<div class="note">' + esc(cfg.notes).replace(/\n/g, "<br>") + "</div>" : "";
   const logged = today.length > 0;
-  const startVal = p.startText ?? clockText(new Date(machineStart(workout, e.id) ?? Date.now()));
+  const startVal = p.startText ?? clockText(new Date(machineStart(workout, mkey(e.id)) ?? Date.now()));
   const target = cfg.workVolume !== null && cfg.workVolume !== undefined ? '<div class="muted small">Target ' + esc(describeTime(cfg.workVolume)) + "</div>" : "";
   const inputs = target +
     field("cStart" + i, "Start", '<input class="field" id="cStart' + i + '" type="time" value="' + esc(startVal) + '">') +
@@ -742,9 +744,9 @@ function cardioPanelHtml(p, i) {
     (showWatts ? cols(numField("cDist" + i, distanceLabel(e.unit), p.distance), numField("cWatts" + i, "Avg watts (optional)", p.watts))
                : numField("cDist" + i, distanceLabel(e.unit), p.distance));
   const newBest = (p.pb || []).map((t) => '<div class="finished mt8">&#9733; ' + esc(t) + "</div>").join("");
-  const stopped = isStopped(workout, e.id);
+  const stopped = isStopped(workout, mkey(e.id));
   const ready = toNumber(p.distance) > 0;
-  const finishHtml = isDoneToday(done, e.id)
+  const finishHtml = isDoneToday(done, e.id, curGym())
     ? '<div class="finished">&#10003; Finished for today</div><button class="outline" id="reopen' + i + '">Reopen exercise</button>'
     : "";
   const buttons = stopped
@@ -775,22 +777,22 @@ function bindCardioPanel(p, i) {
   wire({
     stop: () => {
       const now = Date.now();
-      if (chooseDuration(toNumber(p.min), toNumber(p.sec), machineElapsed(workout, e.id, now)) === null) { alert("The clock has not started: type the minutes."); return; }
-      workout = stopMachine(workout, e.id, now);
+      if (chooseDuration(toNumber(p.min), toNumber(p.sec), machineElapsed(workout, mkey(e.id), now)) === null) { alert("The clock has not started: type the minutes."); return; }
+      workout = stopMachine(workout, mkey(e.id), now);
       save(KEY.workout, workout);
       render();
     },
     restart: () => {
-      workout = restartMachine(workout, e.id);
+      workout = restartMachine(workout, mkey(e.id));
       save(KEY.workout, workout);
       render();
     },
     finishCardio: () => {
       if (todaysEntries(gymSets(), e.id).length > 0) return;
       const now = new Date();
-      const duration = chooseDuration(toNumber(p.min), toNumber(p.sec), machineElapsed(workout, e.id, now.getTime()));
+      const duration = chooseDuration(toNumber(p.min), toNumber(p.sec), machineElapsed(workout, mkey(e.id), now.getTime()));
       if (duration === null) { alert("Enter the time."); return; }
-      const start = chooseStart({ text: p.startText, timerStart: machineStart(workout, e.id), minutes: duration.minutes, now });
+      const start = chooseStart({ text: p.startText, timerStart: machineStart(workout, mkey(e.id)), minutes: duration.minutes, now });
       if (start === null) { alert("Enter the start time, like 07:30."); return; }
       const distance = toNumber(p.distance);
       const hasDistance = distance !== null && distance > 0;
@@ -798,17 +800,17 @@ function bindCardioPanel(p, i) {
       const entry = makeCardioSet({ exerciseId: e.id, minutes: duration.minutes, distance: hasDistance ? distance : null, unit: e.unit, watts: e.watts === false ? undefined : toNumber(p.watts), gymId: curGym(), start, now });
       p.pb = newBestLines(newBests(pbCardGroup(cardGroups(), e.id, curGym()), { speed: setSpeed(entry), watts: entry.watts }, localDayOf(new Date()))).map((t) => t + " here");   // judged before the entry is saved
       saveSets([...sets, entry]);
-      setDone(markDone(done, e.id));   // Finish also finishes the exercise; the card stays up to show the new best
+      setDone(markDone(done, e.id, curGym()));   // Finish also finishes the exercise; the card stays up to show the new best
       render();
     },
     undo: () => {
       const entry = todaysEntries(gymSets(), e.id).pop();
       Object.assign(p, entry ? entryBoxes(entry, e.unit) : {}, { pb: null });   // the old start and duration come back as overrides
       saveSets(removeLastSet(sets, e.id, curGym()));
-      setDone(unmarkDone(done, e.id));   // back to the stopped card: fix the details and Finish again
+      setDone(unmarkDone(done, e.id, curGym()));   // back to the stopped card: fix the details and Finish again
       render();
     },
-    reopen: () => { setDone(unmarkDone(done, e.id)); render(); },
+    reopen: () => { setDone(unmarkDone(done, e.id, curGym())); render(); },
     remove: () => { panels.splice(i, 1); go("exercise"); },
   }, i);
 }
@@ -837,7 +839,7 @@ function sessionPool() {
 
 // "Never used here" (personal, per gym): left out of the lists and the superset picker, unless already done today.
 const neverNow = () => neverIds(peopleView(), curPerson(), curGym());
-const inLists = (e) => !neverNow()[e.id] || isDoneToday(done, e.id);
+const inLists = (e) => !neverNow()[e.id] || isDoneToday(done, e.id, curGym());
 // Rare (under "Show less common") or Normal (main list) as this person has set it; otherwise the exercise's own default.
 const personal = (e) => { const u = useIds(peopleView(), curPerson(), curGym())[e.id]; return u ? { ...e, common: u === "normal" } : e; };
 
@@ -875,7 +877,7 @@ const savePairs = (prefs) => savePerson(setPairs(peopleView(), curPerson(), pref
 function renderPick() {
   const first = panels[0].ex;
   const all = exList().filter((e) => !isCardio(e) && inLists(e)).map(personal);   // cardio machines are not paired
-  const taken = new Set([...panels.map((p) => p.ex.id), ...all.filter((e) => isDoneToday(done, e.id)).map((e) => e.id)]);
+  const taken = new Set([...panels.map((p) => p.ex.id), ...all.filter((e) => isDoneToday(done, e.id, curGym())).map((e) => e.id)]);
   const pool = sessionPool().filter(inLists).map(personal);
   const poolIds = new Set(pool.map((e) => e.id));
   const others = all.filter((e) => !poolIds.has(e.id));

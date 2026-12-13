@@ -112,35 +112,54 @@ test("removeLastSet removes only the latest set of that exercise", () => {
   assert.deepEqual(removeLastSet(sets, "a").map((s) => s.time), ["t1", "t2"]);
 });
 
-// ---- personal best ----
-
 // ---- done today ----
 
 test("an exercise is not done until marked", () => {
-  assert.equal(isDoneToday([], "leg-press", NOW), false);
+  assert.equal(isDoneToday([], "leg-press", "main", NOW), false);
 });
 
 test("markDone makes it done today, and only today", () => {
-  const done = markDone([], "leg-press", NOW);
-  assert.equal(isDoneToday(done, "leg-press", NOW), true);
-  assert.equal(isDoneToday(done, "chest-press", NOW), false);
-  assert.equal(isDoneToday(done, "leg-press", new Date(2026, 9, 27, 9, 0)), false);
+  const done = markDone([], "leg-press", "main", NOW);
+  assert.equal(isDoneToday(done, "leg-press", "main", NOW), true);
+  assert.equal(isDoneToday(done, "chest-press", "main", NOW), false);
+  assert.equal(isDoneToday(done, "leg-press", "main", new Date(2026, 9, 27, 9, 0)), false);
 });
 
 test("markDone twice does not duplicate, and drops old days", () => {
-  let done = markDone([], "leg-press", YESTERDAY);
-  done = markDone(done, "leg-press", NOW);
-  done = markDone(done, "leg-press", NOW);
+  let done = markDone([], "leg-press", "main", YESTERDAY);
+  done = markDone(done, "leg-press", "main", NOW);
+  done = markDone(done, "leg-press", "main", NOW);
   assert.equal(done.length, 1);
 });
 
 test("unmarkDone puts the exercise back on the list", () => {
-  let done = markDone([], "leg-press", NOW);
-  done = markDone(done, "chest-press", NOW);
-  done = unmarkDone(done, "leg-press", NOW);
-  assert.equal(isDoneToday(done, "leg-press", NOW), false);
-  assert.equal(isDoneToday(done, "chest-press", NOW), true);
+  let done = markDone([], "leg-press", "main", NOW);
+  done = markDone(done, "chest-press", "main", NOW);
+  done = unmarkDone(done, "leg-press", "main", NOW);
+  assert.equal(isDoneToday(done, "leg-press", "main", NOW), false);
+  assert.equal(isDoneToday(done, "chest-press", "main", NOW), true);
 });
+
+test("finishing an exercise at one gym does not finish it at another", () => {
+  let done = markDone([], "deadlift", "home", NOW);
+  assert.equal(isDoneToday(done, "deadlift", "home", NOW), true);
+  assert.equal(isDoneToday(done, "deadlift", "main", NOW), false);
+  done = markDone(done, "deadlift", "main", NOW);
+  assert.equal(done.length, 2);
+  done = unmarkDone(done, "deadlift", "home", NOW);
+  assert.equal(isDoneToday(done, "deadlift", "home", NOW), false);
+  assert.equal(isDoneToday(done, "deadlift", "main", NOW), true);
+});
+
+test("a marker saved before gyms were told apart counts for every gym that day, and a new one replaces it", () => {
+  const old = [{ exerciseId: "leg-press", date: NOW.toDateString() }];
+  assert.equal(isDoneToday(old, "leg-press", "main", NOW), true);
+  assert.equal(isDoneToday(old, "leg-press", "home", NOW), true);
+  assert.equal(isDoneToday(old, "leg-press", "home", new Date(2026, 9, 27, 9, 0)), false);
+  assert.deepEqual(markDone(old, "leg-press", "home", NOW), [{ exerciseId: "leg-press", gymId: "home", date: NOW.toDateString() }]);
+  assert.deepEqual(unmarkDone(old, "leg-press", "home", NOW), []);
+});
+
 // Single limb sets (step 89): reps stays the total, repsLeft and repsRight go beside it, the weight is for one limb.
 test("makeSet keeps left and right reps only as a pair, and setText shows them", async () => {
   const { makeSet, isLimbSet, setText } = await import("./log.js");

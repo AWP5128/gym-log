@@ -99,15 +99,17 @@ const typeOf = (exercise) => exercise.type ?? (exercise.unit === "lb" ? "stack" 
 // "Weight" for everything else (barbells, plate machines, dumbbells). A list of extras sits beside it.
 export const weightCaption = (exercise) => typeInfoOf(typeOf(exercise))?.caption ?? "Weight";
 
-// "Done today" markers: a list of { exerciseId, date }, one per finished exercise.
-export const isDoneToday = (done, exerciseId, now = new Date()) =>
-  done.some((d) => d.exerciseId === exerciseId && d.date === now.toDateString());
+// "Done today" markers: a list of { exerciseId, gymId, date }, one per finished exercise at one gym (finishing Deadlift at one gym
+// does not finish it at another). A marker saved before gyms were told apart has no gymId and counts for every gym that day.
+const sameMark = (d, exerciseId, gymId) => d.exerciseId === exerciseId && (d.gymId === undefined || d.gymId === gymId);
+export const isDoneToday = (done, exerciseId, gymId, now = new Date()) =>
+  done.some((d) => sameMark(d, exerciseId, gymId) && d.date === now.toDateString());
 
 // Adds a marker and drops markers from earlier days.
-export function markDone(done, exerciseId, now = new Date()) {
+export function markDone(done, exerciseId, gymId, now = new Date()) {
   const date = now.toDateString();
-  return [...done.filter((d) => d.date === date && d.exerciseId !== exerciseId), { exerciseId, date }];
+  return [...done.filter((d) => d.date === date && !sameMark(d, exerciseId, gymId)), { exerciseId, gymId, date }];
 }
 
-export const unmarkDone = (done, exerciseId, now = new Date()) =>
-  done.filter((d) => !(d.exerciseId === exerciseId && d.date === now.toDateString()));
+export const unmarkDone = (done, exerciseId, gymId, now = new Date()) =>
+  done.filter((d) => !(sameMark(d, exerciseId, gymId) && d.date === now.toDateString()));
