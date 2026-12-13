@@ -195,3 +195,6 @@ export function pairedPartners({ ex, pool = [], others = [], prefs = emptyPairs(
   const rank = (e) => (isOpposite(mine, muscleOf(e)) ? 0 : 2) + (poolIds.has(e.id) ? 0 : 1);
   return list.map((e, i) => [rank(e), i, e]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
 }
+
+// Pull-ups are filed under arms but are also done, and can be paired, on a legs day.
+export const ANY_DAY_SUPERSET = ["pull-up"];

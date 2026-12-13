@@ -12,19 +12,17 @@ import {
 } from "./timer.js";
 import { hasExtras, extraOptions, totalWeight, splitForFrom } from "./extras.js";
 import {
-  isCardio, makeCardioSet, todaysEntries, describeEntry, entryBoxes, makeMinutes, splitMinutes, describeTime,
+  isCardio, makeCardioSet, todaysEntries, describeEntry, entryBoxes, describeTime,
   setSpeed, clockText, chooseDuration, chooseStart, endOf,
 } from "./cardio.js";
-import { hasPins } from "./stacks.js";
 import {
   exerciseList, convert, LIST_KINDS, listKindOf, listDefaultOf, kindCounts, chooseListKind, isSmallList, commonFirst,
 } from "./gym.js";
 import {
-  migrateLegacy, supportsWarmup, neverIds, setNever, useIds, useOf, setUse, isSingle, setSingle, setDefaults, setPersonal,
-} from "./store.js";
+  migrateLegacy, supportsWarmup, neverIds, useIds, isSingle, } from "./store.js";
 import { overview, kmText, miText, activityList, ACTIVITY_KINDS, OVERVIEW_PERIODS, PERIOD_WORDS } from "./overview.js";
 import { backupAge } from "./backup.js";
-import { muscleOf, muscleLabel, partnerGroups, pairedPartners, getPairs, setPairs, addPair, removePair, pairedWith, isSuitable, setSuitable, hasPair, pairCandidates } from "./superset.js";
+import { muscleOf, muscleLabel, partnerGroups, pairedPartners, getPairs, setPairs, addPair, removePair, pairedWith, ANY_DAY_SUPERSET } from "./superset.js";
 import { KEY, load, loadList, save, removeOldKeys } from "./storage.js";
 import { toStoreV4, readStore, readSets } from "./schema4.js";
 import { openDb, useGym, useDefault, gymsOf, gymNameOf, putPerson, putSets, gymOf, gymsViewOf, customOfDb, personOf } from "./db.js";
@@ -34,11 +32,12 @@ import { runSync } from "./syncglue.js";
 import { makeRemote } from "./remote.js";
 import { periodKey, ukToday } from "./reports.js";
 import { pbGroups, pbCardGroup, cardBests, newBests, newBestLines, localDayOf } from "./pbs.js";
+import { initSetup, renderSetup, renderEdit } from "./setupscreens.js";
 import { initData, renderBackup, renderGarmin, renderSignin, acct, haveAccount, getAuth } from "./datascreens.js";
 import { initGyms, renderGyms, renderGymEdit, renderGymItemAdd, renderGymItemEdit, renderGymSet, renderGymAdd } from "./gymscreens.js";
 import { rep, pb, initReports, usePeriod, openProgress, openPbs, renderReport, renderRepDet, renderPbs, renderPb } from "./reportscreens.js";
 import {
-  $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, subHead, wire, addChoices, formHtml, bindForm, blocks, tabsHtml, icon,
+  $, esc, optionsHtml, selectHtml, field, numField, cols, muted, ghostBtn, subHead, wire, blocks, tabsHtml, icon,
 } from "./ui.js";
 
 // ---------- Saved data ----------
@@ -168,13 +167,7 @@ let pickMore = false;      // show less common exercises when picking a superset
 let pickOther = false;     // show the other sessions' exercises when picking a superset partner
 let rememberPair = false;  // save the next pair picked from another session
 let pickAll = false;       // show every exercise when picking a partner, not only the ones paired with this exercise
-let weightDraft = null;    // warm-up and working weights, reps, sets and notes for an exercise on its Set up screen, saved with Save
-let cardioDraft = null;    // target time and notes for a cardio machine on its Set up screen, saved with Save
-let neverDraft = null;     // Normal / Rare / Never choice for the exercise on its Set up screen, saved with Save
-let ssDraft = null;        // superset choices for the exercise on the Set up screen, saved with Save
 let panels = [];           // exercises on the logging page: one, or two when supersetting
-let editId = null;         // the exercise being set up
-let flash = "";            // a short message shown once, e.g. "Defaults saved"
 
 const app = $("app");
 const typeInfo = (id) => sessionTypes.find((t) => t.id === id);
@@ -824,7 +817,6 @@ function renderExercise() {
 // ---------- Pick a superset exercise ----------
 // Only this session's exercises (legs on a legs day, arms on an arms day). Pull-ups are the
 // exception: they are filed under arms but are also done, and can be paired, on a legs day.
-const ANY_DAY_SUPERSET = ["pull-up"];
 
 // This session's exercises, plus the any-day ones when the session is legs or arms.
 function sessionPool() {
@@ -840,31 +832,6 @@ const neverNow = () => neverIds(peopleView(), curPerson(), curGym());
 const inLists = (e) => !neverNow()[e.id] || isDoneToday(done, e.id, curGym());
 // Rare (under "Show less common") or Normal (main list) as this person has set it; otherwise the exercise's own default.
 const personal = (e) => { const u = useIds(peopleView(), curPerson(), curGym())[e.id]; return u ? { ...e, common: u === "normal" } : e; };
-
-// The "At this gym" choice on an exercise's Set up screen: Normal, Rare or Never. Saved with Save.
-function neverBoxHtml() { return box("At this gym", '<div class="choices" id="neverSw"></div>' + muted("Rare goes under Show less common. Never hides it from all your lists here. The gym keeps it.")); }
-function bindNever(e) {
-  if (!neverDraft || neverDraft.id !== e.id) neverDraft = { id: e.id, state: useOf(peopleView(), curPerson(), curGym(), e) };
-  const draw = () => {
-    $("neverSw").innerHTML = "";
-    addChoices("neverSw", [["Normal", "normal"], ["Rare", "rare"], ["Never", "never"]].map(([label, state]) =>
-      [label, neverDraft.state === state, () => { neverDraft.state = state; draw(); }]));
-  };
-  draw();
-}
-// "Single limb" on an exercise's Set up screen (weight exercises only): On adds Both limbs / Single limb to the log card, with left and right reps. Saved with Save.
-let limbDraft = null;
-const limbBoxHtml = () => box("Single limb", '<div class="choices" id="limbOpt"></div>' + muted("On: when logging you can choose Single limb and enter left and right reps (the weight is for one limb). Both limbs stays the default."));
-function bindLimb(e) {
-  if (!limbDraft || limbDraft.id !== e.id) limbDraft = { id: e.id, on: isSingle(peopleView(), curPerson(), curGym(), e.id) };
-  const draw = () => {
-    $("limbOpt").innerHTML = "";
-    addChoices("limbOpt", [["Off", !limbDraft.on, () => { limbDraft.on = false; draw(); }], ["On", limbDraft.on, () => { limbDraft.on = true; draw(); }]]);
-  };
-  draw();
-}
-const saveLimb = (e) => { if (limbDraft?.id === e.id) savePerson(setSingle(peopleView(), curPerson(), curGym(), e.id, limbDraft.on)); };
-const saveNever = (e) => { if (neverDraft?.id === e.id) savePerson(setUse(peopleView(), curPerson(), curGym(), e, neverDraft.state)); };
 
 // Your saved superset pairs (kept per person; each pair works both ways).
 const pairPrefs = () => getPairs(peopleView(), curPerson());
@@ -947,233 +914,6 @@ function renderPick() {
   });
 }
 
-// ---------- Set up session: list of machines ----------
-function summary(e, cfg, key) {
-  if (isCardio(e)) return cfg.workVolume !== null ? "Target " + describeTime(cfg.workVolume) : "No target time";
-  const v = (k) => cfg[k + key];
-  const parts = [
-    v("start") !== null && "Warm-up " + v("start") + " " + e.unit,
-    v("work") !== null && "Working " + v("work") + " " + e.unit,
-    v("reps") !== null && v("reps") + " reps",
-    v("sets") !== null && v("sets") + " sets",
-  ].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "Uses the defaults";
-}
-
-function renderSetup() {
-  ssDraft = null;
-  neverDraft = null; limbDraft = null;
-  cardioDraft = null;
-  weightDraft = null;
-  const list = sessionPool();   // this session's exercises, plus pull-ups on a legs or arms day
-  const never = neverNow();
-  const normal = list.filter((e) => !never[e.id]);
-  const hiddenHere = list.filter((e) => never[e.id]);
-  // Never use a whole group here: Machines, Dumbbells, Barbells, Body weight (legs and arms exercises), Abs, Cardio.
-  // Each chip marks every exercise of the group that this gym has now.
-  const all = exList();
-  const isAbs = (e) => e.group === "abs" && !isCardio(e);
-  const SHORT = { machines: "Machines", dumbbells: "Dumbbells", barbell: "Barbells", bodyweight: "Bodyweight" };   // two even lines of chips, so there is room for plurals
-  const groups = [
-    ...LIST_KINDS.map((k) => ({ label: SHORT[k.id] || k.label, ids: all.filter((e) => !isAbs(e) && !isCardio(e) && listKindOf(e) === k.id).map((e) => e.id) })),
-    { label: "Abs", ids: all.filter(isAbs).map((e) => e.id) },
-    { label: "Cardio", ids: all.filter(isCardio).map((e) => e.id) },
-  ].filter((g) => g.ids.length > 0);
-  const key = modeKey();
-  const g = myDefaults();
-  const rowFor = (e) => [
-    esc(e.name) + "<small>" + (never[e.id] ? "Never used here" : (useOf(peopleView(), curPerson(), curGym(), e) === "rare" ? "Rare · " : "") + esc(summary(e, myConfig(e.id), key))) + "</small>",
-    () => { editId = e.id; go("edit"); },
-  ];
-  const L = blocks();
-  app.innerHTML =
-    subHead("Set up " + esc(sessionLabel(session))) + timeBar() +
-    L.chips("setTypes", sessionTypes.map((st) => [st.label, st.id === session.type, () => choose({ type: st.id })])) +
-    (typeInfo(session.type).weights ? L.chips("setModes", [["volume", "Volume"], ["heavy", "Heavy"]].map(([mode, label]) => [label, session.mode === mode, () => choose({ mode })]), "choices", "mt8") : "") +
-    (session.type === "cardio" ? "" : box("Defaults for every machine · " + key + " day",
-      cols(numField("g_reps", "Reps", g["reps" + key]), numField("g_sets", "Sets", g["sets" + key])) +
-      '<button class="secondary mt12" id="saveDefaults">Save defaults</button>' +
-      (flash ? muted(flash) : "") +
-      (hasDayType() ? "" : muted(esc(typeInfo(session.type).label) + " uses the Volume day defaults.")))) +
-    muted(session.type === "cardio" ? "Tap a machine to set its target time." : "Tap a machine to give it its own weights, reps or sets.") +
-    (groups.length > 0
-      ? box("Never use at this gym",
-          L.chips("neverKinds", groups.map((g) => {
-            const on = g.ids.every((id) => never[id]);
-            return [g.label, on, () => { savePerson(setNever(peopleView(), curPerson(), curGym(), g.ids, !on)); render(); }];
-          }), "choices fit", "display:grid;grid-template-columns:repeat(" + (groups.length <= 3 ? groups.length : Math.ceil(groups.length / 2)) + ",1fr);overflow:visible") +
-          muted("Hides a whole group from all your lists here. Single exercises can be set on their own screens."))
-      : "") +
-    L.items("list", normal.map(rowFor)) +
-    (list.length === 0 ? muted("No exercises here yet. You will be able to add some in a later step.") : "") +
-    (hiddenHere.length > 0 ? "<h2>Never used here (" + hiddenHere.length + ")</h2>" + L.items("neverList", hiddenHere.map(rowFor)) : "");
-  flash = "";
-  L.bind();
-  wire({
-    back: goBack,
-    saveDefaults: () => {
-      savePerson(setDefaults(peopleView(), curPerson(), { [key === "Heavy" ? "heavy" : "volume"]: { reps: wholeOrNull($("g_reps").value), sets: wholeOrNull($("g_sets").value) } }));
-      flash = "Defaults saved";
-      render();
-    },
-  });
-}
-
-// ---------- Set up session: one machine (personal settings) ----------
-// Name and stack are set on the Gym screen (Edit). This screen is just for you: warm-up and working
-// weights and reps, and notes (the same notes for Heavy and Volume days).
-// A cardio machine's Set up screen: the target time the log card starts with, and notes.
-function renderEditCardio(e) {
-  if (!cardioDraft || cardioDraft.id !== e.id) {
-    const cfg = myConfig(e.id);
-    const t = splitMinutes(cfg.workVolume);
-    const has = cfg.workVolume !== null;
-    cardioDraft = { id: e.id, tmin: has ? t.min : "", tsec: has && t.sec > 0 ? t.sec : "", notes: cfg.notes };
-  }
-  const d = cardioDraft;
-  const fields = [
-    { type: "group", title: "Target time for you", fields: [
-      { type: "pair", fields: [{ key: "tmin", label: "Minutes", type: "number" }, { key: "tsec", label: "Seconds", type: "number" }] },
-      { type: "note", small: false, text: "Shown on the log card as your target. The machine's clock sets the actual time." },
-    ] },
-    { key: "notes", label: "Notes (seat height, level, etc.)", type: "textarea" },
-  ];
-  app.innerHTML =
-    subHead(esc(e.name), "Back without saving") + timeBar() +
-    formHtml(fields, d, "f_") + neverBoxHtml() + '<button class="primary" id="save">Save</button>';
-  bindForm(fields, d, render, "f_");
-  bindNever(e);
-  wire({
-    back: goBack,
-    save: () => {
-      savePerson(setPersonal(peopleView(), curPerson(), curGym(), e.id, { notes: d.notes, volume: { working: { weight: makeMinutes(toNumber(d.tmin), toNumber(d.tsec)) } } }));
-      saveNever(e);
-      go("setup");
-    },
-  });
-}
-
-function renderEdit() {
-  const e = exList().find((x) => x.id === editId);
-  if (isCardio(e)) return renderEditCardio(e);
-  const cfg = myConfig(e.id);
-  const eff = myEffective(e.id);   // what this machine uses right now
-  const key = modeKey();
-  const withExtras = hasExtras(e);
-  const withWarmup = supportsWarmup(e);
-  const hasStack = hasPins(e);
-  const extraFor = (kind) => {
-    const x = mySavedExtra(e.id, kind, key);
-    return Number.isFinite(x) ? x : 0;
-  };
-
-  // The boxes are kept in a draft and saved with Save (Back without saving drops them).
-  const draftKey = e.id + "|" + key;
-  if (!weightDraft || weightDraft.id !== draftKey) {
-    const own = (kind) => {   // a machine with extras shows the stack weight and the extra apart (the total is saved)
-      const total = cfg[kind + key];
-      const extra = total === null ? 0 : extraFor(kind);
-      return { [kind]: !withExtras || total === null ? total : totalWeight(total, -extra), [kind + "Extra"]: extra };
-    };
-    weightDraft = { id: draftKey, ...own("start"), ...own("work"), warmReps: myOwnWarmupReps(e.id, key), reps: cfg["reps" + key], sets: cfg["sets" + key], notes: cfg.notes };
-  }
-  const d = weightDraft;
-
-  // A stack weight: chosen from the machine's stack when it has one, otherwise typed.
-  const stackField = (kind, label) => ({
-    key: kind, type: hasStack ? "select" : "number", placeholder: "none",
-    label: hasStack ? label + " weight" : label + " weight (" + e.unit + ")",
-    options: () => [["", "None"], ...weightOptions(e, toNumber(d[kind]) ?? undefined).map((w) => [w, w + " " + e.unit])],
-  });
-  // A warm-up or working weight. Machines with extras get a stack weight and an extra list (the total is the sum).
-  const weightFields = (kind, label) => !withExtras ? [stackField(kind, label)] : [{ type: "pair", fields: [
-    stackField(kind, label),
-    { key: kind + "Extra", label: "Extra", type: "select", options: [[0, "None"], ...extraOptions(e).map((x) => [x, "+" + x + " " + e.unit])] },
-  ] }];
-  const fields = [
-    { type: "note", small: false, text: hasStack ? "Weights come from this machine's stack." : "No stack set up yet. Add one under Gyms: tap the gym, then Edit on the machine." },
-    { type: "group", title: sessionLabel(session) + " for you", fields: [
-      ...(withWarmup
-        ? [...weightFields("start", "Warm-up"), { key: "warmReps", label: "Warm-up reps", type: "number", placeholder: "default " + myWarmupReps(e.id, key) }]
-        : [{ type: "note", small: false, text: "No warm-up set for this exercise." }]),
-      ...weightFields("work", "Working"),
-      { type: "pair", fields: [
-        { key: "reps", label: "Working reps", type: "number", placeholder: "default " + eff["reps" + key] },
-        { key: "sets", label: "Working sets", type: "number", placeholder: "default " + eff["sets" + key] },
-      ] },
-      { type: "note", small: false, text: "The warm-up is optional. Leave reps or sets blank to use the defaults." },
-    ] },
-    { key: "notes", label: "Notes (seat height, pad position, etc.)", type: "textarea" },
-    { type: "note", small: false, text: "Notes are the same for Heavy and Volume days." },
-  ];
-
-  app.innerHTML =
-    subHead(esc(e.name), "Back without saving") + timeBar() + formHtml(fields, d, "f_") +
-    box("Supersets", '<div id="ssBody"></div>') +
-    neverBoxHtml() + limbBoxHtml() +
-    '<button class="primary" id="save">Save</button>';
-  bindForm(fields, d, render, "f_");
-  bindNever(e);
-  bindLimb(e);
-
-  // Superset choices are kept in a draft and saved with Save (Back without saving drops them).
-  if (!ssDraft || ssDraft.id !== e.id) ssDraft = { id: e.id, prefs: pairPrefs() };
-  const drawSuperset = () => {
-    const prefs = ssDraft.prefs;
-    const on = isSuitable(prefs, e.id);
-    const c = pairCandidates({ ex: e, all: exList().filter((x) => !isCardio(x)), prefs, anyDay: ANY_DAY_SUPERSET });
-    const L = blocks();
-    const pairRows = (list) => list.map((x) => {
-      const paired = hasPair(prefs, e.id, x.id);
-      const m = muscleLabel(muscleOf(x));
-      return [(paired ? "&#10003; " : "") + esc(x.name) + (m ? "<small>" + esc(m) + (paired ? " · paired" : "") + "</small>" : ""), () => {
-        ssDraft.prefs = paired ? removePair(prefs, e.id, x.id) : addPair(prefs, e.id, x.id);
-        drawSuperset();
-      }];
-    });
-    const group = (id, title, list) => list.length ? muted("<strong>" + title + "</strong>") + L.items(id, pairRows(list)) : "";
-    $("ssBody").innerHTML =
-      muted("Mark this exercise as suitable for supersets, then choose what it can be paired with.") +
-      L.chips("ssSwitch", [["Not for supersets", !on, () => {
-        const n = pairedWith(prefs, e.id).length;
-        if (n > 0 && !confirm("Turning this off removes its " + n + (n === 1 ? " pair" : " pairs") + ". Continue?")) return;
-        ssDraft.prefs = setSuitable(prefs, e.id, false);
-        drawSuperset();
-      }], ["Suitable for supersets", on, () => { ssDraft.prefs = setSuitable(prefs, e.id, true); drawSuperset(); }]]) +
-      (on
-        ? (c.opposite.length + c.rest.length + c.other.length === 0
-            ? muted("No other exercises are marked suitable yet. Mark them on their own Set up screens, then come back to pair them.")
-            : group("ssOpposite", "Opposite muscles", c.opposite) + group("ssRest", "Rest of " + esc((ANY_DAY_SUPERSET.includes(e.id) && hasDayType() ? typeInfo(session.type) : typeInfo(e.group))?.label ?? "this session"), c.rest) + group("ssOther", "Other sessions", c.other))
-        : "");
-    L.bind();
-  };
-  drawSuperset();
-
-  wire({
-    back: goBack,
-    save: () => {
-      const mode = key === "Heavy" ? "heavy" : "volume";
-      const patch = { notes: d.notes, [mode]: { warmup: {}, working: {} } };
-      for (const kind of withWarmup ? ["start", "work"] : ["work"]) {
-        const part = patch[mode][kind === "start" ? "warmup" : "working"];
-        const typed = toNumber(d[kind]);
-        if (!withExtras) { part.weight = typed; continue; }
-        const extra = typed === null ? 0 : Number(d[kind + "Extra"]);
-        part.weight = typed === null ? null : totalWeight(typed, extra);       // the total is what is used
-        part.extra = typed === null || extra === 0 ? null : extra;             // remembered so the split shows again
-      }
-      if (withWarmup) patch[mode].warmup.reps = wholeOrNull(d.warmReps);
-      patch[mode].working.reps = wholeOrNull(d.reps);
-      patch[mode].working.sets = wholeOrNull(d.sets);
-      savePerson(setPersonal(peopleView(), curPerson(), curGym(), e.id, patch));
-      savePairs(ssDraft.prefs);
-      saveNever(e);
-      saveLimb(e);
-      go("setup");
-    },
-  });
-}
-
 // ---------- Sync (step 29d) ----------
 // Does nothing while SYNC.enabled is false. Needs a signed-in person's token (step 84: from the sign-in library; null when signed out,
 // which the sync treats as offline). lastSync is what the Account box shows about the last try.
@@ -1207,6 +947,10 @@ async function syncNow() {
 window.addEventListener("online", () => scheduleSync(500));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) scheduleSync(500); });
 
+initSetup({
+  app, session: () => session, choose, go, goBack, render, curGym, curPerson, exList, peopleView, savePerson, savePairs, pairPrefs, neverNow, sessionPool, sessionLabel,
+  typeInfo, hasDayType, modeKey, timeBar, wholeOrNull, myConfig, myEffective, myDefaults, myWarmupReps, myOwnWarmupReps, mySavedExtra,
+});
 armBack();
 render();
 scheduleSync(1500);
