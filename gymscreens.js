@@ -1,15 +1,16 @@
 // Gym Log: the Gyms screens (Settings > Gyms): the list of gyms, one gym's equipment and units, adding and editing equipment and weight sets,
 // the stack boxes of a stack machine, and adding a gym. Moved out of app.js (step 118).
 // Their own state (the gym open, the chip open, the drafts) lives here. What they need from the rest of the app comes in once with
-// initGyms({ app, db, sets, go, goBack, render, saveDb, gymById, gymName, gyms, curGym, curDefaultGym, gymsView, chooseGym }); db and sets are functions because the data is replaced on every save.
+// initGyms({ app, db, sets, go, goBack, render, saveDb, gymById, gymName, gyms, curGym, curPerson, curDefaultGym, gymsView, chooseGym }); db and sets are functions because the data is replaced on every save.
 import { toNumber } from "./settings.js";
 import { sessionTypes } from "./exercises.js";
 import { idsWithHistory } from "./log.js";
 import { buildPins, addPin, removePin, hasPins } from "./stacks.js";
 import { stepChoices, defaultStep, TYPES, typeInfoOf, WEIGHT_SET_TYPES, setIdFor, UNITS, GYM_DISTANCE_UNITS, DISTANCE_UNITS, unitsFor, visibleEntries, hiddenEntries, hideItem, restoreItem, setDefaultUnit, addItem, updateItem, editItem, checkName, LIST_KINDS, listKindOf, listDefaultOf, setListDefault, entriesOfKind, kindCountsOfEntries, hideWeightSet, restoreWeightSet, isSetHidden, weightSetUsers, setWeightSetUnit, updateWeightSet, dumbbellWeights } from "./gym.js";
 import { addGym } from "./store.js";
+import { copySettings } from "./copyset.js";
 import { MUSCLES, muscleOf, muscleLabel } from "./superset.js";
-import { setDefault, renameGym as renameGymDb, putGym } from "./db.js";
+import { setDefault, renameGym as renameGymDb, putGym, putPerson, personOf } from "./db.js";
 import { $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, subHead, wire, formHtml, bindForm, blocks } from "./ui.js";
 
 const H = {};
@@ -18,7 +19,8 @@ export const initGyms = (h) => Object.assign(H, h);
 
 let stackPins = [];        // the list of stack weights being built for the machine on the Edit item screen
 let gymId = null;          // the gym shown on the Gym screen
-let draft = { name: "", from: "", ids: new Set() };   // a gym being added: its name and the equipment to copy
+const newDraft = () => ({ name: "", from: "", ids: new Set(), weights: true, notes: true, use: true, detail: false });
+let draft = newDraft();   // a gym being added: its name, the equipment to copy and which of my own settings to take along
 let itemDraft = { name: "", type: "stack", group: "legs", unit: "lb" };   // an item being added to a gym
 let editSetId = null;      // the dumbbell or barbell set being edited
 let gsTab = "equipment";   // the chip open on the Gym settings screen: units, free or equipment
@@ -125,7 +127,7 @@ export function renderGyms() {
   L.bind();
   wire({
     back: H.goBack,
-    addGymBtn: () => { draft = { name: "", from: "", ids: new Set() }; H.go("gymAdd"); },
+    addGymBtn: () => { draft = newDraft(); H.go("gymAdd"); },
   });
 }
 
@@ -456,25 +458,58 @@ export function renderGymSet() {
   });
 }
 
+// My own settings that would come along with the chosen equipment, worked out on a trial copy of the new gym.
+// Returns { gym, id, result } where result is what copySettings gives (null when no gym is chosen to copy from).
+function settingsPlan() {
+  const view = H.gymsView();
+  const trial = addGym(view, draft.name || "New gym", { from: draft.from, ids: [...draft.ids] });
+  const me = personOf(H.db(), H.curPerson()) || { name: H.curPerson(), gyms: {}, defaults: {} };
+  const result = copySettings(me, draft.from, trial.id, [...draft.ids], {
+    fromGym: view.gyms[draft.from], toGym: trial.store.gyms[trial.id], weights: draft.weights, notes: draft.notes, use: draft.use,
+  });
+  return { trial, me, result };
+}
+
 export function renderGymAdd() {
   const items = draft.from ? gymItems(draft.from) : [];
   const fields = [
     { key: "name", label: "Gym name", type: "text", placeholder: "e.g. Holiday gym" },
-    { key: "from", label: "Copy equipment from", type: "select", redraw: true,
+    { key: "from", label: "Copy from", type: "select", redraw: true,
       options: () => [["", "Start with no equipment"], ...H.gyms().map((g) => [g.id, H.gymName(g.id)])],
       onChange: (x, v) => { x.ids = new Set(v ? gymItems(v).map(([id]) => id) : []); } },
-    { type: "note", show: (x) => !!x.from, text: "Tap to tick or untick what this gym also has. Stacks and units are copied. Your own weights and notes are not." },
   ];
   const L = blocks();
+  const plan = draft.from && draft.ids.size > 0 ? settingsPlan() : null;
+  const nameOf = (id) => esc(H.gymById(draft.from)?.equipment?.[id]?.name || id);
+  const tickHtml = (label, on, note) => (on ? "&#10003; " : "&#9744; ") + label + "<small>" + note + "</small>";
+  let settingsHtml = "";
+  if (draft.from) {
+    const r = plan?.result;
+    const n = draft.ids.size;
+    settingsHtml =
+      '<h2>My settings to copy</h2>' + muted("Only your own. Ticked by default.", "small") +
+      L.items("copyTicks", [
+        [tickHtml("Weights, reps and sets", draft.weights, "Warm-up and working, for each machine ticked below"), () => { draft.weights = !draft.weights; H.render(); }],
+        [tickHtml("Notes", draft.notes, "Your notes on each machine"), () => { draft.notes = !draft.notes; H.render(); }],
+        [tickHtml("What I see here", draft.use, "Normal, Rare or Never, and single limb"), () => { draft.use = !draft.use; H.render(); }],
+      ]) +
+      (r && (draft.weights || draft.notes)
+        ? box(r.copied + " of " + n + (n === 1 ? " machine" : " machines") + " will get your settings",
+            muted(r.adjusted.length > 0 ? r.adjusted.length + (r.adjusted.length === 1 ? " weight moves" : " weights move") + " to fit this gym. " : "") + "Personal bests and history are never copied.") +
+          ghostBtn("detailBtn", (draft.detail ? "Hide" : "See") + " what changes") +
+          (draft.detail
+            ? r.rows.map((x) => muted("<b>" + nameOf(x.id) + "</b>: " + esc(x.text) + (x.adjusted.length ? ", " + x.adjusted.map((a) => a.from + " becomes " + a.to).join(", ") : ""), "small mt12")).join("")
+            : "")
+        : "") +
+      "<h2>Equipment to copy</h2>" + muted("Tap to tick or untick what this gym also has. Stacks and units are copied.", "small mt12") +
+      '<div class="topbar">' + ghostBtn("allBtn", "Select all") + ghostBtn("noneBtn", "Select none") + "</div>" +
+      L.items("copyList", items.map(([id, i]) => [
+        (draft.ids.has(id) ? "&#10003; " : "") + esc(i.name) + "<small>" + esc(typeLabel(i.type)) + ", " + i.unit + "</small>",
+        () => { if (draft.ids.has(id)) draft.ids.delete(id); else draft.ids.add(id); H.render(); },
+      ]));
+  }
   H.app.innerHTML =
-    subHead("Add a gym", "Back without adding") + formHtml(fields, draft, "ga_") +
-    (draft.from
-      ? '<div class="topbar">' + ghostBtn("allBtn", "Select all") + ghostBtn("noneBtn", "Select none") + "</div>" +
-        L.items("copyList", items.map(([id, i]) => [
-          (draft.ids.has(id) ? "&#10003; " : "") + esc(i.name) + "<small>" + esc(typeLabel(i.type)) + ", " + i.unit + "</small>",
-          () => { if (draft.ids.has(id)) draft.ids.delete(id); else draft.ids.add(id); H.render(); },
-        ]))
-      : "") +
+    subHead("Add a gym", "Back without adding") + formHtml(fields, draft, "ga_") + settingsHtml +
     '<button class="primary" id="addBtn">Add gym</button>';
   bindForm(fields, draft, H.render, "ga_");
   L.bind();
@@ -482,13 +517,28 @@ export function renderGymAdd() {
     back: H.goBack,
     allBtn: () => { draft.ids = new Set(items.map(([id]) => id)); H.render(); },
     noneBtn: () => { draft.ids = new Set(); H.render(); },
+    detailBtn: () => { draft.detail = !draft.detail; H.render(); },
     addBtn: () => {
       // The old add works out the new gym (its name, id and the copied equipment); it is saved as table rows.
       const r = addGym(H.gymsView(), draft.name, draft.from ? { from: draft.from, ids: [...draft.ids] } : {});
       if (r.id === null) { alert("Enter a name for the gym."); return; }
-      saveGym(r.id, r.store.gyms[r.id]);
+      let copiedFor = 0;
+      let person = null;
+      if (draft.from && draft.ids.size > 0 && (draft.weights || draft.notes || draft.use)) {
+        const me = personOf(H.db(), H.curPerson());
+        if (me) {
+          const c = copySettings(me, draft.from, r.id, [...draft.ids], {
+            fromGym: H.gymsView().gyms[draft.from], toGym: r.store.gyms[r.id], weights: draft.weights, notes: draft.notes, use: draft.use,
+          });
+          person = c.person;
+          copiedFor = c.copied;
+        }
+      }
+      saveGym(r.id, r.store.gyms[r.id]);   // the gym first: a person's settings are saved only for a gym that exists
+      if (person) H.saveDb(putPerson(H.db(), H.curPerson(), person));
       gymId = r.id;
-      flash = "Added " + H.gymName(r.id) + (r.copied > 0 ? " with " + r.copied + (r.copied === 1 ? " item" : " items") + " copied" : "");
+      flash = "Added " + H.gymName(r.id) + (r.copied > 0 ? " with " + r.copied + (r.copied === 1 ? " item" : " items") + " copied" : "") +
+        (copiedFor > 0 ? " and your settings for " + copiedFor + (copiedFor === 1 ? " machine" : " machines") : "");
       H.go("gymEdit");
     },
   });

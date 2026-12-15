@@ -307,7 +307,7 @@ function commonSplit(list, expanded, id, small = false) {
 // ---------- Home, Activities and Settings (the bottom tabs) ----------
 const headTop = (title, extra = "") => '<div class="head top"><div class="headrow">' + (title ? "<h1>" + esc(title) + "</h1>" : "") + extra + "</div></div>";
 initReports({ app, db: () => db, go, goBack, render, headTop });
-initGyms({ app, db: () => db, sets: () => sets, go, goBack, render, saveDb, gymById, gymName, gyms, curGym, curDefaultGym, gymsView, chooseGym });
+initGyms({ app, db: () => db, sets: () => sets, go, goBack, render, saveDb, gymById, gymName, gyms, curGym, curPerson, curDefaultGym, gymsView, chooseGym });
 initData({ app, db: () => db, sets: () => sets, go, goBack, render, saveDb, curGym, curPerson, gymsView, wholeStore, screen: () => screen, getLastSync: () => lastSync });
 
 function renderHome() {

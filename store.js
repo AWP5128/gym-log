@@ -145,17 +145,19 @@ export function cleanStore(raw) {
 export const gymList = (store) => Object.entries(store.gyms || {}).map(([id, g]) => ({ id, name: g.name }));
 
 // Adds a gym. It starts with no equipment, or with the chosen items (ids) copied from another gym (from):
-// equipment data only, with stacks and units kept and nothing personal. Does not change the current gym.
+// equipment data only (with stacks, units and the default list kind kept) and nothing personal; copySettings (copyset.js) copies a person's own. Does not change the current gym.
 // Returns { store, id, copied }; id is null when the name is blank.
-export const blankGym = (name) => ({ ...newGym(name), starterFree: true, starterAbs: true, starterCardio: true, pullUpsMoved: true });   // a new gym never gets the starter exercises
+export const blankGym = (name, units = {}) => ({ ...newGym(name, units), starterFree: true, starterAbs: true, starterCardio: true, pullUpsMoved: true });   // a new gym never gets the starter exercises
 
 export function addGym(store, name, { from, ids = [], random } = {}) {
   const clean = String(name ?? "").trim();
   if (!clean) return { store, id: null, copied: 0 };
   const id = newGymId(Object.keys(store.gyms || {}), random);
-  let gym = blankGym(clean);
+  const source = from ? store.gyms?.[from] : null;
+  let gym = blankGym(clean, source?.units);   // the new gym starts with the units and the default list kind of the one copied from
+  if (source?.listDefault) gym = { ...gym, listDefault: source.listDefault };
   let copied = 0;
-  if (from && store.gyms?.[from]) ({ gym, copied } = copyEquipment(store.gyms[from], ids, gym));
+  if (source) ({ gym, copied } = copyEquipment(source, ids, gym));
   return { store: { ...store, gyms: { ...store.gyms, [id]: gym } }, id, copied };
 }
 
