@@ -78,10 +78,12 @@ export function detectChanges(snapshot, tables) {
 }
 
 // Deletes of children first, then adds and changes with parents first: a delete never leaves an orphan and an add
-// never arrives before its parent.
+// never arrives before its parent. The one exception is a gym: its delete goes first of all, because the server removes the gym's
+// members, equipment and settings with it, and once the owner's own member row is gone the owner may no longer delete the gym.
 export function orderChanges(changes) {
   const rank = (c) => LOAD_ORDER.indexOf(c.table);
-  const dels = changes.filter((c) => c.op === "delete").sort((a, b) => rank(b) - rank(a));
+  const gone = changes.filter((c) => c.op === "delete");
+  const dels = [...gone.filter((c) => c.table === "gym"), ...gone.filter((c) => c.table !== "gym").sort((x, y) => rank(y) - rank(x))];
   const ups = changes.filter((c) => c.op === "upsert").sort((a, b) => rank(a) - rank(b));
   return [...dels, ...ups];
 }

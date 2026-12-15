@@ -119,6 +119,31 @@ export function hideGym(db, personId, gymId, on = true) {
   return putRow(db, "gym_member", on ? { ...rest, hidden: true } : rest);
 }
 
+// ---------- Deleting a gym ----------
+// Why a gym cannot be deleted by this person, as short codes (empty = it can): "owner" (only an owner deletes), "outdoors" (the place for
+// golf and walks), "last" (the only gym), "sessions" (a workout was logged there), "sets" (a set, or a typed-in best, is saved there),
+// "people" (someone else has a place in it).
+export function gymDeleteBlocks(db, personId, gymId) {
+  const gym = rowOf(db, "gym", { id: gymId });
+  if (!gym) return ["missing"];
+  const why = [];
+  if (roleOf(db, personId, gymId) !== "owner") why.push("owner");
+  if (gym.outdoors) why.push("outdoors");
+  if (rowsOf(db, "gym").filter((g) => !g.outdoors).length < 2) why.push("last");
+  if (rowsOf(db, "workout", { gymId }).length > 0) why.push("sessions");
+  if (rowsOf(db, "logged_set", { gymId }).length > 0) why.push("sets");
+  if (rowsOf(db, "gym_member", { gymId }).some((m) => m.personId !== personId)) why.push("people");
+  return why;
+}
+
+// The db without the gym: its row, its equipment, its members and every person's settings there. Nothing else changes. Callers check
+// gymDeleteBlocks first and move the current and default gym off it (the server removes the same rows when the gym row goes).
+export function deleteGym(db, gymId) {
+  let next = db;
+  for (const table of ["personal_setup", "gym_member", "gym_equipment"]) next = dropRows(next, table, { gymId });
+  return dropRows(next, "gym", { id: gymId });
+}
+
 // ---------- Roles ----------
 // A person's role at a gym: "owner", "editor" or "member". "none" when they have memberships but not at this gym. A pending member counts as
 // a member. A person with no membership rows at all (a phone from before gyms had members) is the owner of everything.

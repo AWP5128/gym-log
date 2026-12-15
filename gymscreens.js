@@ -10,7 +10,7 @@ import { stepChoices, defaultStep, TYPES, typeInfoOf, WEIGHT_SET_TYPES, setIdFor
 import { addGym } from "./store.js";
 import { copySettings } from "./copyset.js";
 import { MUSCLES, muscleOf, muscleLabel } from "./superset.js";
-import { setDefault, useGym, renameGym as renameGymDb, putGym, putPerson, personOf, gymsOf, roleOf, hiddenGymsOf, hideGym, peopleAt, setMemberRole } from "./db.js";
+import { setDefault, useGym, renameGym as renameGymDb, putGym, putPerson, personOf, gymsOf, roleOf, hiddenGymsOf, hideGym, peopleAt, setMemberRole, gymDeleteBlocks, deleteGym } from "./db.js";
 import { $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, subHead, wire, formHtml, bindForm, blocks } from "./ui.js";
 
 const H = {};
@@ -256,6 +256,7 @@ export function renderGymEdit() {
     (H.curDefaultGym() === gymId ? muted("This is your default gym. The app starts here.") : '<button class="secondary" id="makeDefault">Make this my default gym</button>') +
     (H.curGym() === gymId ? muted("You are using this gym now.") : '<button class="primary" id="useNow">Use this gym now</button>') +
     '<button class="secondary" id="hideMe">Hide this gym for me</button>' + muted("Hides it from your own view only. Others still see it and your past sessions still count.", "small") +
+    (role === "owner" ? ghostBtn("delGym", "Delete this gym...") : "") +
     "<h2>Gym settings</h2>" +
     L.chips("gsTabs", [["Units", "units", canEdit], ["Free weights", "free", true], ["Equipment", "equipment", true], ["People", "people", role === "owner"]]
       .filter(([, , show]) => show).map(([label, id]) => [label, gsTab === id, () => { gsTab = id; H.render(); }]), "choices fit") +
@@ -284,6 +285,23 @@ export function renderGymEdit() {
       if (next.defaultGym === gymId) next = setDefault(next, first);
       H.saveDb(next);
       flash = "Hid " + g.name + ". You can show it again under Hidden gyms.";
+      gymId = null;
+      H.go("gyms");
+    },
+    // Only an owner, only a gym with no workouts or sets, no other person in it and not the last gym. Its equipment and settings go with it.
+    delGym: () => {
+      const me = H.curPerson();
+      const why = gymDeleteBlocks(H.db(), me, gymId);
+      const reason = { sessions: "workouts were logged there", sets: "sets (or typed-in bests) are saved there", people: "other people have a place in it (take them out under People first)", last: "it is your only gym", outdoors: "it is the place for golf and walks" };
+      if (why.length > 0) { alert("This gym cannot be deleted: " + why.map((w) => reason[w] ?? w).join("; ") + "."); return; }
+      const mine = Object.keys(personOf(H.db(), me)?.gyms?.[gymId]?.machines ?? {}).length;
+      if (!confirm("Delete " + g.name + " for good? Its " + Object.keys(g.equipment ?? {}).length + " items" + (mine > 0 ? " and your settings for " + mine + " machines" : "") + " go with it. This cannot be undone.")) return;
+      let next = deleteGym(H.db(), gymId);
+      const first = gymsOf(next, me)[0].id;   // the current and default gym move to one that is left
+      if (next.currentGym === gymId) next = useGym(next, first);
+      if (next.defaultGym === gymId) next = setDefault(next, first);
+      H.saveDb(next);
+      flash = "Deleted " + g.name;
       gymId = null;
       H.go("gyms");
     },

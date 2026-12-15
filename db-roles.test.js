@@ -91,3 +91,32 @@ test("the owner makes a member an editor and takes a person out; an editor canno
   await as(db, "me", "delete from gym_member where person_id='fam'");
   assert.equal((await rows(db, "fam", "select * from gym")).length, 0);
 });
+
+test("the owner deletes a gym and the server removes what hangs on it; the gym delete must come first", async () => {
+  const db = await freshDb();
+  await claim(db, "me");
+  await as(db, "me", "select app.create_gym('b','B')");
+  // the order the app sends: the gym first, then what hung on it (already gone, so these remove nothing and are not errors)
+  await as(db, "me", "delete from gym where id='b'");
+  await as(db, "me", "delete from gym_member where gym_id='b' and person_id='awp'");
+  assert.equal((await rows(db, "me", "select * from gym where id='b'")).length, 0);
+  assert.equal((await rows(db, "me", "select * from gym_member where gym_id='b'")).length, 0);
+});
+
+test("after the owner's own member row is gone the gym can no longer be deleted: this is why the gym goes first", async () => {
+  const db = await freshDb();
+  await claim(db, "me");
+  await as(db, "me", "select app.create_gym('b','B')");
+  await as(db, "me", "delete from gym_member where gym_id='b' and person_id='awp'");
+  await as(db, "me", "delete from gym where id='b'");
+  assert.equal((await db.query("select * from gym where id='b'")).rows.length, 1);   // still there: nothing was deleted
+});
+
+test("a member or an editor cannot delete a gym", async () => {
+  const db = await freshDb();
+  await claim(db, "me"); await claim(db, "fam");
+  await as(db, "me", "select app.create_gym('b','B')");
+  await as(db, "me", "insert into gym_member (person_id,gym_id,role,status) values ('fam','b','editor','active')");
+  await as(db, "fam", "delete from gym where id='b'");
+  assert.equal((await db.query("select * from gym where id='b'")).rows.length, 1);
+});

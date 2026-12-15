@@ -54,7 +54,7 @@ test("keys, hashes and ordering", () => {
   assert.equal(hashRow({ a: 1, b: null }), hashRow({ b: undefined, a: 1 }));
   assert.notEqual(hashRow({ a: 1 }), hashRow({ a: 2 }));
   const o = orderChanges([{ table: "logged_set", op: "upsert" }, { table: "gym", op: "upsert" }, { table: "gym", op: "delete" }, { table: "logged_set", op: "delete" }]);
-  assert.deepEqual(o.map((c) => c.table + ":" + c.op), ["logged_set:delete", "gym:delete", "gym:upsert", "logged_set:upsert"]);
+  assert.deepEqual(o.map((c) => c.table + ":" + c.op), ["gym:delete", "logged_set:delete", "gym:upsert", "logged_set:upsert"]);   // a gym delete goes first: the server removes what hangs on it
 });
 
 test("a phone with data and an empty server pushes everything once", async () => {
