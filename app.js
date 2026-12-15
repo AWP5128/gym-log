@@ -34,7 +34,7 @@ import { periodKey, ukToday } from "./reports.js";
 import { pbGroups, pbCardGroup, cardBests, newBests, newBestLines, localDayOf } from "./pbs.js";
 import { initSetup, renderSetup, renderEdit } from "./setupscreens.js";
 import { initData, renderBackup, renderGarmin, renderSignin, acct, haveAccount, getAuth } from "./datascreens.js";
-import { initGyms, renderGyms, renderGymEdit, renderGymItemAdd, renderGymItemEdit, renderGymSet, renderGymAdd } from "./gymscreens.js";
+import { initGyms, renderGyms, renderGymEdit, renderGymItemAdd, renderGymItemEdit, renderGymSet, renderGymAdd, renderGymHidden } from "./gymscreens.js";
 import { rep, pb, initReports, usePeriod, openProgress, openPbs, renderReport, renderRepDet, renderPbs, renderPb } from "./reportscreens.js";
 import {
   $, esc, optionsHtml, selectHtml, field, numField, cols, muted, ghostBtn, subHead, wire, blocks, tabsHtml, icon,
@@ -245,13 +245,13 @@ document.addEventListener("visibilitychange", tick);
 // Where each screen's Back button (and the phone's back gesture) goes.
 const BACK = {
   setup: "start", edit: "setup", exercise: "start", pick: "exercise",
-  backup: "settings", signin: "settings", garmin: "backup", pb: "pbs", repdet: "report", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit",
+  backup: "settings", signin: "settings", garmin: "backup", pb: "pbs", repdet: "report", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit", gymHidden: "gyms",
 };
 const SCREENS = {
   start: renderStart, exercise: renderExercise, pick: renderPick, setup: renderSetup,
   home: renderHome, activities: renderActivities, settings: renderSettings,
   edit: renderEdit, backup: renderBackup, signin: renderSignin, garmin: renderGarmin, report: renderReport, repdet: renderRepDet, pbs: renderPbs, pb: renderPb,
-  gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet,
+  gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet, gymHidden: renderGymHidden,
 };
 
 // The screens that show the bottom tabs, and where each tab goes.
@@ -259,7 +259,7 @@ const SCREENS = {
 const TAB_OF = {
   home: "home", start: "train", exercise: "train", pick: "train", activities: "activities", report: "progress", repdet: "progress", pbs: "progress", pb: "progress",
   settings: "settings", setup: "settings", edit: "settings", backup: "settings", signin: "settings", garmin: "settings",
-  gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings",
+  gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings", gymHidden: "settings",
 };
 const TAB_GO_SCREENS = { home: 1, start: 1, activities: 1, settings: 1 };
 const TAB_GO = { home: "home", train: "start", activities: "activities", progress: "report", settings: "settings" };

@@ -10,7 +10,7 @@
 //                                                              superset = { pairs: [[a, b]], suitable: [id] }
 //     gym             { id, name, units, listDefault?, starterFree?, starterAbs?, starterCardio?, pullUpsMoved?, outdoors? }
 //                     outdoors: true on the one shared place for golf rounds and walks; the Gym lists leave it out (no equipment)
-//     gym_member      { personId, gymId, role, status, offTypes }   offTypes: equipment types switched off
+//     gym_member      { personId, gymId, role, status, offTypes, hidden? }   offTypes: equipment types switched off; hidden: this person hides the gym from their own view
 //     gym_equipment   { gymId, id, exerciseId | null, equipmentTypeId, exerciseTypeId?, name, unit, step?,
 //                       common?, min?, pins?, stackSpec?, hidden?, muscle?, uses?, top?, watts? }
 //                     one row per gym and exercise; the gym's Dumbbells and Barbell are rows too (id "set:dumbbells",

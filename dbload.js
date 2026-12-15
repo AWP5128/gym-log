@@ -11,7 +11,7 @@ const COLS = {
   exercise: { id: "t", name: "t", exerciseTypeId: "t", alsoUnder: "a", custom: "j" },
   person: { id: "t", name: "t", defaults: "j", superset: "j" },
   gym: { id: "t", name: "t", units: "j", listDefault: "t", starterFree: "b", starterAbs: "b", starterCardio: "b", pullUpsMoved: "b", outdoors: "b" },
-  gym_member: { personId: "t", gymId: "t", role: "t", status: "t", offTypes: "a" },
+  gym_member: { personId: "t", gymId: "t", role: "t", status: "t", offTypes: "a", hidden: "b" },
   gym_equipment: {
     gymId: "t", id: "t", exerciseId: "t", equipmentTypeId: "t", exerciseTypeId: "t", name: "t", unit: "t", step: "n", common: "b",
     min: "n", pins: "j", stackSpec: "j", hidden: "b", muscle: "t", uses: "t", top: "n", watts: "b",

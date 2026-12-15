@@ -10,7 +10,7 @@ import { stepChoices, defaultStep, TYPES, typeInfoOf, WEIGHT_SET_TYPES, setIdFor
 import { addGym } from "./store.js";
 import { copySettings } from "./copyset.js";
 import { MUSCLES, muscleOf, muscleLabel } from "./superset.js";
-import { setDefault, renameGym as renameGymDb, putGym, putPerson, personOf } from "./db.js";
+import { setDefault, useGym, renameGym as renameGymDb, putGym, putPerson, personOf, gymsOf, roleOf, hiddenGymsOf, hideGym, peopleAt, setMemberRole } from "./db.js";
 import { $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, subHead, wire, formHtml, bindForm, blocks } from "./ui.js";
 
 const H = {};
@@ -29,6 +29,7 @@ let itemEditDraft = null;  // its name, session, type, unit and weight-set link 
 let setPins = [];          // the weights of that set while editing
 const SET_TYPES = WEIGHT_SET_TYPES;   // equipment types whose weights come from the gym's weight sets
 
+const memberKind = {};   // the kind of equipment a member is looking at, per gym (a member cannot change the gym's own default)
 let flash = "";   // a short message shown once, e.g. "Name saved"; the Set up screens keep their own
 
 // ---------- Stack of a stack machine: edited on the Edit item screen (Gym screen, Edit) ----------
@@ -113,6 +114,7 @@ const flashHtml = () => (flash ? '<div class="note">' + esc(flash) + "</div>" : 
 
 export function renderGyms() {
   const L = blocks();
+  const hiddenN = hiddenGymsOf(H.db(), H.curPerson()).length;
   H.app.innerHTML =
     subHead("Gyms") + flashHtml() +
     muted("Each gym has its own equipment. Tap a gym to rename it, make it your default or see its equipment.") +
@@ -122,6 +124,7 @@ export function renderGyms() {
         "</small>",
       () => { gymId = g.id; gsTab = "equipment"; H.go("gymEdit"); },
     ])) +
+    (hiddenN > 0 ? L.items("hiddenList", [["Hidden gyms (" + hiddenN + ")<small>Hidden from you only. Tap to show one again.</small>", () => H.go("gymHidden")]]) : "") +
     '<button class="secondary" id="addGymBtn">Add a gym</button>';
   flash = "";
   L.bind();
@@ -131,11 +134,32 @@ export function renderGyms() {
   });
 }
 
+// The gyms this person has hidden from their own view, each with a way to show it again. Everyone else still sees them.
+export function renderGymHidden() {
+  const L = blocks();
+  const list = hiddenGymsOf(H.db(), H.curPerson());
+  H.app.innerHTML =
+    subHead("Hidden gyms") + flashHtml() +
+    muted("These gyms are hidden from you only. Your past sessions at them still count in your reports and bests.") +
+    (list.length > 0 ? L.items("hiddenGyms", list.map((g) => [esc(g.name) + "<small>Tap to show it again</small>", () => {
+      H.saveDb(hideGym(H.db(), H.curPerson(), g.id, false));
+      flash = "Showing " + g.name + " again";
+      H.render();
+    }])) : muted("No hidden gyms."));
+  flash = "";
+  L.bind();
+  wire({ back: H.goBack });
+}
+
 export function renderGymEdit() {
   const g = H.gymById(gymId);
   if (!g) return H.go("gyms");
+  const role = roleOf(H.db(), H.curPerson(), gymId);
+  const canEdit = role === "owner" || role === "editor";   // only the owner or an editor changes a gym's equipment; everyone chooses what they see
+  if (!canEdit && gsTab === "units") gsTab = "equipment";
+  if (role !== "owner" && gsTab === "people") gsTab = "equipment";
   const items = gymItems(gymId);
-  const hidden = hiddenEntries(g);
+  const hidden = canEdit ? hiddenEntries(g) : [];
   const L = blocks();
   let cardN = 0;   // each list of cards needs its own id
   // The rows of a list of equipment: Edit and Hide on items in use, Restore on hidden ones.
@@ -145,7 +169,7 @@ export function renderGymEdit() {
       : Array.isArray(i.pins) && i.pins.length > 0 ? " &middot; " + (i.type === "stack" ? "stack" : "weight list") + " saved" : "";
     return {
       title: i.name, sub: i.unit + saved,
-      actions: [
+      actions: !canEdit ? [] : [
         ...(kind === "hide" ? [["Edit", () => {
           editItemId = id;
           itemEditDraft = { name: i.name, group: i.group, muscle: i.muscle || "", type: i.type, unit: i.unit, useSet: false, watts: i.watts !== false };
@@ -169,7 +193,7 @@ export function renderGymEdit() {
     return {
       title: setLabel(sid),
       sub: ws.unit + " &middot; " + ws.pins.length + " weights" + (kind === "restore" ? " &middot; " + weightSetUsers(g, sid).length + " exercises" : ""),
-      actions: [
+      actions: !canEdit ? [] : [
         ...(kind === "hide" ? [["Edit", () => { editSetId = sid; setPins = [...g.weightSets[sid].pins]; H.go("gymSet"); }]] : []),
         [kind === "hide" ? "Hide" : "Restore", () => {
           const n = weightSetUsers(g, sid).length;
@@ -186,7 +210,7 @@ export function renderGymEdit() {
   const listLabel = (t) => t.listLabel ?? t.label;
   // The chips under Gym settings pick one part of the screen so it stays short: Units, Free weights or Equipment.
   // On Equipment, the kind chips (the same ones as the exercise list) filter the list AND are the gym's default kind.
-  const kind = listDefaultOf(g);
+  const kind = canEdit ? listDefaultOf(g) : memberKind[gymId] ?? listDefaultOf(g);   // a member looks at any kind without changing the gym's default
   const kindInfo = LIST_KINDS.find((k) => k.id === kind);
   const counts = kindCountsOfEntries(items);
   const inKind = entriesOfKind(items, kind);
@@ -198,6 +222,16 @@ export function renderGymEdit() {
     TYPES.filter((t) => !SET_TYPES.includes(t.id)).map((t) =>
       '<div class="cardhead mt10"><div>' + esc(t.label) + "</div>" +
       L.chips("unit_" + t.id, (t.distance ? GYM_DISTANCE_UNITS : UNITS).map((u) => [u, g.units?.[t.id] === u, () => { saveGym(gymId, setDefaultUnit(g, t.id, u)); H.render(); }]), "choices sm") + "</div>").join(""));
+  // The owner decides who sees this gym and who may change its equipment. People are made in Supabase first; here they are given a place.
+  const peoplePart = () => {
+    const people = peopleAt(H.db(), gymId, H.curPerson());
+    return muted("Member: sees this gym and keeps their own settings. Editor: can also change its equipment. Not here: does not see it at all.", "small") +
+      (people.length === 0 ? muted("No one else yet. Add a person in Supabase first, then they appear here.") : "") +
+      people.map((x) => x.role === "owner"
+        ? box(esc(x.name), muted("Also an owner of this gym."))
+        : box(esc(x.name), L.chips("role_" + x.id, [["Not here", "none"], ["Member", "member"], ["Editor", "editor"]].map(([label, r]) =>
+            [label, x.role === r, () => { H.saveDb(setMemberRole(H.db(), gymId, x.id, r)); H.render(); }]), "choices sm"))).join("");
+  };
   const freePart = () =>
     (shownSets.length > 0 ? box("Free weights (" + shownSets.length + ")", setCards(shownSets, "hide")) : muted("No free weights at this gym.")) +
     (hiddenSets.length > 0
@@ -205,10 +239,10 @@ export function renderGymEdit() {
         box("Hidden free weights", setCards(hiddenSets, "restore"))
       : "");
   const equipmentPart = () =>
-    L.chips("gsKinds", LIST_KINDS.map((k) => [k.label + " " + counts[k.id], kind === k.id, () => { saveGym(gymId, setListDefault(g, k.id)); H.render(); }]), "choices sm fit", "mt12") +
+    L.chips("gsKinds", LIST_KINDS.map((k) => [k.label + " " + counts[k.id], kind === k.id, () => { if (canEdit) saveGym(gymId, setListDefault(g, k.id)); else memberKind[gymId] = k.id; H.render(); }]), "choices sm fit", "mt12") +
     (groups.length === 0 ? muted("No " + kindInfo.label.toLowerCase() + " equipment yet.") : "") +
     groups.map(([label, list]) => box(esc(label) + " (" + list.length + ")", itemCards(list, "hide"))).join("") +
-    '<button class="secondary" id="addItemBtn">Add equipment</button>' +
+    (canEdit ? '<button class="secondary" id="addItemBtn">Add equipment</button>' : muted("Only the owner or an editor can add, change or hide equipment. You choose what you see with Normal, Rare or Never on each exercise's Set up.", "small mt12")) +
     (hiddenKind.length > 0
       ? "<h2>Hidden (" + hiddenKind.length + ")</h2>" +
         muted("Hidden items are kept with their weights and history. Restore brings one back.", "small") +
@@ -216,13 +250,16 @@ export function renderGymEdit() {
       : "");
   H.app.innerHTML =
     subHead(esc(g.name)) + flashHtml() +
-    field("ge_name", "Gym name", '<input class="field" id="ge_name" type="text" value="' + esc(g.name) + '">') +
-    '<button class="secondary" id="saveName">Save name</button>' +
+    (canEdit
+      ? field("ge_name", "Gym name", '<input class="field" id="ge_name" type="text" value="' + esc(g.name) + '">') + '<button class="secondary" id="saveName">Save name</button>'
+      : muted("You are a member of this gym. Only the owner or an editor can change its equipment or name.")) +
     (H.curDefaultGym() === gymId ? muted("This is your default gym. The app starts here.") : '<button class="secondary" id="makeDefault">Make this my default gym</button>') +
     (H.curGym() === gymId ? muted("You are using this gym now.") : '<button class="primary" id="useNow">Use this gym now</button>') +
+    '<button class="secondary" id="hideMe">Hide this gym for me</button>' + muted("Hides it from your own view only. Others still see it and your past sessions still count.", "small") +
     "<h2>Gym settings</h2>" +
-    L.chips("gsTabs", [["Units", "units"], ["Free weights", "free"], ["Equipment", "equipment"]].map(([label, id]) => [label, gsTab === id, () => { gsTab = id; H.render(); }]), "choices fit") +
-    (gsTab === "units" ? unitsPart() : gsTab === "free" ? freePart() : equipmentPart());
+    L.chips("gsTabs", [["Units", "units", canEdit], ["Free weights", "free", true], ["Equipment", "equipment", true], ["People", "people", role === "owner"]]
+      .filter(([, , show]) => show).map(([label, id]) => [label, gsTab === id, () => { gsTab = id; H.render(); }]), "choices fit") +
+    (gsTab === "units" ? unitsPart() : gsTab === "free" ? freePart() : gsTab === "people" ? peoplePart() : equipmentPart());
   flash = "";
 
   L.bind();
@@ -237,6 +274,19 @@ export function renderGymEdit() {
     },
     makeDefault: () => { H.saveDb(setDefault(H.db(), gymId)); flash = "Default gym changed"; H.render(); },
     useNow: () => { H.chooseGym(gymId); flash = "Now using " + H.gymName(gymId); H.render(); },
+    hideMe: () => {
+      if (H.gyms().length < 2) { alert("You need at least one gym showing."); return; }
+      if (!confirm("Hide " + g.name + " from your own view? Others still see it and your past sessions still count.")) return;
+      const me = H.curPerson();
+      let next = hideGym(H.db(), me, gymId, true);
+      const first = gymsOf(next, me)[0].id;   // the current and default gym move to a gym that is still showing
+      if (next.currentGym === gymId) next = useGym(next, first);
+      if (next.defaultGym === gymId) next = setDefault(next, first);
+      H.saveDb(next);
+      flash = "Hid " + g.name + ". You can show it again under Hidden gyms.";
+      gymId = null;
+      H.go("gyms");
+    },
     addItemBtn: () => { itemDraft = { name: "", type: "stack", group: "legs", unit: g.units?.stack ?? "lb" }; H.go("gymItemAdd"); },
   });
 }

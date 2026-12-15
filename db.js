@@ -90,9 +90,63 @@ export const setDefault = (db, id) => (hasGym(db, id) ? { ...db, defaultGym: id 
 export const useDefault = (db) => useGym(db, db.defaultGym);
 
 // ---------- Gyms (the gym table; a gym's equipment rows come with the equipment, later) ----------
-// The gyms as the screens list them: [{ id, name }].
-// An outdoors place (golf and walks from the watch) has no equipment and is left out.
-export const gymsOf = (db) => rowsOf(db, "gym").filter((g) => !g.outdoors).map((g) => ({ id: g.id, name: g.name }));
+// A person's own membership row of a gym (undefined when they are not in it).
+export const memberOf = (db, personId, gymId) => rowOf(db, "gym_member", { personId, gymId }) ?? undefined;
+
+// Whether a person sees a gym in their lists: they are an active member of it and have not hidden it. A person with no membership
+// rows at all (a phone from before gyms had members) sees every gym.
+const sees = (db, personId, gymId) => {
+  const m = memberOf(db, personId, gymId);
+  if (m) return m.status === "active" && m.hidden !== true;
+  return !rowsOf(db, "gym_member").some((r) => r.personId === personId);
+};
+
+// The gyms as the screens list them: [{ id, name }], the ones this person sees (the current person unless given).
+// An outdoors place (golf and walks from the watch) has no equipment and is left out. A gym a person has hidden is left out too;
+// its sessions still count everywhere else, they come from the workouts, not from this list.
+export const gymsOf = (db, personId = db.currentPerson) =>
+  rowsOf(db, "gym").filter((g) => !g.outdoors && sees(db, personId, g.id)).map((g) => ({ id: g.id, name: g.name }));
+
+// The gyms this person has hidden: [{ id, name }].
+export const hiddenGymsOf = (db, personId = db.currentPerson) =>
+  rowsOf(db, "gym").filter((g) => !g.outdoors && memberOf(db, personId, g.id)?.hidden === true).map((g) => ({ id: g.id, name: g.name }));
+
+// Hides a gym from this person's own view (on = true), or shows it again. Only their own membership row changes.
+export function hideGym(db, personId, gymId, on = true) {
+  const m = memberOf(db, personId, gymId);
+  if (!m) return db;
+  const { hidden: _, ...rest } = m;
+  return putRow(db, "gym_member", on ? { ...rest, hidden: true } : rest);
+}
+
+// ---------- Roles ----------
+// A person's role at a gym: "owner", "editor" or "member". "none" when they have memberships but not at this gym. A pending member counts as
+// a member. A person with no membership rows at all (a phone from before gyms had members) is the owner of everything.
+export function roleOf(db, personId, gymId) {
+  const m = memberOf(db, personId, gymId);
+  if (m) return m.status === "active" ? m.role : "member";
+  return rowsOf(db, "gym_member").some((r) => r.personId === personId) ? "none" : "owner";
+}
+export const canEditGym = (db, personId, gymId) => ["owner", "editor"].includes(roleOf(db, personId, gymId));
+
+// The people who could be given a place at a gym, other than the person asking: [{ id, name, role }] where role is "none", "member",
+// "editor" or "owner". Only the people this phone knows about (the database shows a person who is in no gym yet to everyone).
+export const peopleAt = (db, gymId, exceptId = db.currentPerson) =>
+  rowsOf(db, "person").filter((p) => p.id !== exceptId).map((p) => {
+    const m = memberOf(db, p.id, gymId);
+    return { id: p.id, name: p.name, role: m && m.status === "active" ? m.role : "none" };
+  });
+
+// Gives a person a role at a gym ("member" or "editor"), or takes them out ("none"). An owner's row is never changed here, and nobody
+// is made an owner here. The person must exist. Their own columns on the row (hidden, offTypes) are kept.
+export function setMemberRole(db, gymId, personId, role) {
+  if (!rowOf(db, "gym", { id: gymId }) || !rowOf(db, "person", { id: personId })) return db;
+  const m = memberOf(db, personId, gymId);
+  if (m?.role === "owner") return db;
+  if (role === "none") return m ? dropRows(db, "gym_member", { personId, gymId }) : db;
+  if (role !== "member" && role !== "editor") return db;
+  return putRow(db, "gym_member", { ...(m || { offTypes: [] }), personId, gymId, role, status: "active" });
+}
 
 // A gym's name (its id when there is no such gym).
 export const gymNameOf = (db, id) => rowOf(db, "gym", { id })?.name ?? id;
@@ -105,10 +159,13 @@ export function renameGym(db, id, name) {
   return putRow(db, "gym", { ...gym, name: clean });
 }
 
-// Every person owns the gym: a member row after that person's other gyms, as a conversion lists them.
+// A new gym is owned by the person using the phone (every person, when none is the current one): a member row after that person's
+// other gyms, as a conversion lists them. Other people on the phone are added by the owner, with a role (setMemberRole).
 const withMembers = (db, gymId) => {
   let next = db;
-  for (const p of rowsOf(next, "person")) {
+  const people = rowsOf(next, "person");
+  const owners = people.some((p) => p.id === next.currentPerson) ? people.filter((p) => p.id === next.currentPerson) : people;
+  for (const p of owners) {
     const rows = rowsOf(next, "gym_member");
     if (rows.some((r) => r.personId === p.id && r.gymId === gymId)) continue;
     const last = rows.map((r) => r.personId).lastIndexOf(p.id);

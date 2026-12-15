@@ -236,14 +236,17 @@ test("renaming a gym gives what the old rename gives once saved: trimmed, blank 
   assert.equal(renameGymDb(db, "nowhere", "X"), db);
 });
 
-test("a new gym belongs to every person, each listed with that person's other gyms", () => {
+// Step 124: only the person using the phone owns a new gym; other people are given a place by the owner (setMemberRole).
+const ownRows = (d) => ({ ...d, tables: { ...d.tables, gym_member: d.tables.gym_member.filter((r) => r.personId === d.currentPerson) } });
+
+test("a new gym belongs to the person using the phone, listed with that person's other gyms", () => {
   const { v4, hotel } = saved();
   const db = putGym(openDb(v4), "garage", blankGym("Garage"));
   const rows = rowsOf(db, "gym_member");
-  assert.deepEqual(rows.map((r) => r.personId + ":" + r.gymId), ["awp:main", "awp:" + hotel, "awp:garage", "sam:main", "sam:" + hotel, "sam:garage"]);
+  assert.deepEqual(rows.map((r) => r.personId + ":" + r.gymId), ["awp:main", "awp:" + hotel, "awp:garage", "sam:main", "sam:" + hotel]);
   assert.deepEqual(rowsOf(db, "gym_equipment", { gymId: "garage" }).map((r) => r.id), ["set:dumbbells", "set:barbell"]);
   assert.equal(readStore(db).gyms.garage.name, "Garage");
-  assert.deepEqual(Object.keys(readStore(db).people.sam.gyms).sort(), ["garage", hotel, "main"].sort());
+  assert.deepEqual(Object.keys(readStore(db).people.sam.gyms).sort(), [hotel, "main"].sort());   // sam is not in it until the owner adds them
 });
 
 // ---------- A gym's equipment: the same rows the old way saves ----------
@@ -361,7 +364,7 @@ test("putGym adds a whole new gym with copied equipment as the old add does", ()
   const s0 = readStore(db0);
   const old = addGymOld(s0, "Garage", { from: "main", ids: Object.keys(s0.gyms.main.equipment).slice(0, 9) });
   const next = putGym(db0, old.id, old.store.gyms[old.id]);
-  assert.deepEqual(next, openDb(toStoreV4(old.store, sets)));
+  assert.deepEqual(ownRows(next), ownRows(openDb(toStoreV4(old.store, sets))));
   assert.equal(old.copied, 9);
   assert.deepEqual(rowsOf(next, "gym_member").map((r) => r.gymId).filter((g, i, a) => a.indexOf(g) === i), ["main", hotel, old.id]);
   assert.ok(store);
@@ -606,7 +609,7 @@ test("putGym saves a machines-file import exactly as the old way does", () => {
     const r = importMachines(store0, gymId, text);
     assert.equal(r.error, "", label);
     assert.ok(r.count >= 4, label);
-    assert.deepEqual(putGym(db0, gymId, r.store.gyms[gymId]), openDb(toStoreV4(r.store, sets)), label);
+    assert.deepEqual(ownRows(putGym(db0, gymId, r.store.gyms[gymId])), ownRows(openDb(toStoreV4(r.store, sets))), label);
   }
 });
 
