@@ -28,6 +28,7 @@ import { toStoreV4, readStore, readSets } from "./schema4.js";
 import { openDb, useGym, useDefault, gymsOf, gymNameOf, putPerson, putSets, gymOf, gymsViewOf, customOfDb, personOf } from "./db.js";
 import { SYNC } from "./config.js";
 import { emptySync } from "./sync.js";
+import { planAdopt, adoptedDb } from "./adopt.js";
 import { runSync } from "./syncglue.js";
 import { makeRemote } from "./remote.js";
 import { periodKey, ukToday } from "./reports.js";
@@ -308,7 +309,7 @@ function commonSplit(list, expanded, id, small = false) {
 const headTop = (title, extra = "") => '<div class="head top"><div class="headrow">' + (title ? "<h1>" + esc(title) + "</h1>" : "") + extra + "</div></div>";
 initReports({ app, db: () => db, go, goBack, render, headTop });
 initGyms({ app, db: () => db, sets: () => sets, go, goBack, render, saveDb, gymById, gymName, gyms, curGym, curPerson, curDefaultGym, gymsView, chooseGym });
-initData({ app, db: () => db, sets: () => sets, go, goBack, render, saveDb, curGym, curPerson, gymsView, wholeStore, screen: () => screen, getLastSync: () => lastSync });
+initData({ afterSignIn: () => scheduleSync(500), app, db: () => db, sets: () => sets, go, goBack, render, saveDb, curGym, curPerson, gymsView, wholeStore, screen: () => screen, getLastSync: () => lastSync });
 
 function renderHome() {
   const L = blocks();
@@ -925,14 +926,41 @@ function scheduleSync(delay = 3000) {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(syncNow, delay);
 }
+// Step 126: before the first sync as a signed-in person, check the phone is that person's (see adopt.js). syncState.person remembers the answer
+// until signing out. Returns false when sync must not run now.
+async function ensurePerson() {
+  if (!(await getToken())) {
+    if (syncState.person) { syncState = { ...syncState, person: null }; save(KEY.sync, syncState); }   // signed out: ask again at the next sign-in
+    return false;
+  }
+  if (syncState.person) return true;
+  const st = await (await getAuth()).status();
+  if (!st.signedIn || !st.personId) return false;
+  const plan = planAdopt(db, st.personId);
+  if (plan === "busy") { noteSync(null, "This phone holds data for " + db.currentPerson + ", not " + st.personId + ". Sign in as them, or use a clean phone."); return false; }
+  if (plan === "fresh") {
+    const a = adoptedDb(st.personId);
+    adopt(a.db);
+    db = useDefault(db);
+    syncState = { ...emptySync(), snapshot: a.snapshot, person: st.personId };
+    dataVersion++;
+    save(KEY.sync, syncState);
+    render();
+    return true;
+  }
+  syncState = { ...syncState, person: st.personId };
+  save(KEY.sync, syncState);
+  return true;
+}
 async function syncNow() {
   if (syncing || !navigator.onLine) return;
   syncing = true;
   const started = dataVersion;
   try {
+    if (!(await ensurePerson())) return;
     const r = await runSync({ db, state: syncState, remote: makeRemote({ url: SYNC.url, key: SYNC.key, getToken }) });
     if (started !== dataVersion) { scheduleSync(1000); return; }   // something was saved meanwhile: try again
-    syncState = r.state;
+    syncState = { ...r.state, person: syncState.person };
     save(KEY.sync, syncState);
     if (r.changed) { adopt(r.db); sets = r.sets; render(); }   // what came from the other devices is saved as tables (no new sync is planned for it)
     console.info("Sync:", r.report);

@@ -215,11 +215,11 @@ function wireAccount() {
   wire({
     acctIn: () => { acct.email = $("acctEmail").value.trim(); const pw = $("acctPass").value; run(async (a) => {   // read both first: the redraw clears the boxes
       const r = await a.signInFirst(acct.email, pw);
-      if (r.ok) { acct.step = "in"; acct.personId = r.personId; acct.viaPasskey = false; acct.passkeys = await a.passkeyCount(); } else acct.msg = r.error;
+      if (r.ok) { acct.step = "in"; acct.personId = r.personId; acct.viaPasskey = false; acct.passkeys = await a.passkeyCount(); H.afterSignIn?.(); } else acct.msg = r.error;
     }); },
     acctPk: () => run(async (a) => {
       const r = await a.signInPasskey();
-      if (r.ok) { acct.step = "in"; acct.personId = r.personId; acct.email = r.email || acct.email; acct.viaPasskey = true; acct.passkeys = await a.passkeyCount(); acct.msg = r.problem ?? ""; }
+      if (r.ok) { acct.step = "in"; acct.personId = r.personId; acct.email = r.email || acct.email; acct.viaPasskey = true; acct.passkeys = await a.passkeyCount(); acct.msg = r.problem ?? ""; H.afterSignIn?.(); }
       else acct.msg = r.error;
     }),
     acctAdd: () => run(async (a) => {
