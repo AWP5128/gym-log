@@ -26,6 +26,13 @@
 //                     use: "normal" | "rare" on that row = a choice that differs from the exercise's own default (rare = under Show less common)
 //                     a row per person, machine and day type; notes are written on each day-type row;
 //                     a machine with notes only has one row with dayType null
+//   Circuits (step 129; personal: each person's own circuits at a gym)
+//     circuit         { id, personId, gymId, name, rounds }                      a circuit: its exercises are done in turn, then round again
+//     circuit_exercise{ id, circuitId, personId, position, exerciseId, reps, weight? }   reps = the reps planned for each round, e.g. [10, 10, 8, 8, 6];
+//                                                                                weight = the starting weight (the gym's unit), blank for none
+//     circuit_run     { id (circuitId:date), circuitId, personId, date, status, elapsedS, skipped? }   one go at a circuit on a day: status "paused" or
+//                     "done" (finished, or finished early); elapsedS = seconds on the clock; skipped = ["circuitExerciseId:round", ...] left out.
+//                     The sets of a run are ordinary logged_set rows with circuitRunId and round (1 = the first round), so bests and reports see them.
 //   Training log
 //     workout         { id, personId, gymId, date, start, end }        one per person, gym and day; id = "person:gym:date"
 //     workout_type    { id, workoutId, exerciseTypeId, dayType, start, end }
@@ -33,7 +40,7 @@
 //                     the cardio fields are blank (null) until there is data. A cardio entry is one logged_set (minutes) per
 //                     machine per day, and its distance (METRES, whatever unit the machine shows), average watts and its
 //                     start and end times (end = start + the duration, which is the logged_set's minutes) sit here
-//     logged_set      { id (person:time:exercise), seq, personId, workoutExerciseId, exerciseId, gymId, time, weight, reps, repsLeft, repsRight, minutes, unit, mode }
+//     logged_set      { id (person:time:exercise), seq, personId, workoutExerciseId, exerciseId, gymId, time, weight, reps, repsLeft, repsRight, minutes, unit, mode, circuitRunId?, round? }
 //                     (reps is the total; repsLeft and repsRight, both or neither, are the reps on each leg of a single-leg set: step 85)
 //                     seq is the place in the old flat list. A typed-in best from before the app is a manual
 //                     logged_set: { id, personId, gymId, exerciseId, manual: true, weight, reps, time: null }.
@@ -55,7 +62,7 @@ export const SCHEMA_VERSION = 4;
 export const OUTDOOR_TYPES = [{ id: "golf", label: "Golf" }, { id: "walking", label: "Walking" }];
 export const TABLES = [
   "person", "gym", "gym_member", "gym_equipment", "equipment_type", "exercise_type", "exercise",
-  "personal_setup", "workout", "workout_type", "workout_exercise", "logged_set", "garmin_activity",
+  "personal_setup", "circuit", "circuit_exercise", "circuit_run", "workout", "workout_type", "workout_exercise", "logged_set", "garmin_activity",
 ];
 
 // Exercises that also appear under another session's list (pull-ups are filed under arms and done alongside legs day).
@@ -200,6 +207,7 @@ export function setTables(personId, sets, groupOf) {
     loggedSets.push(clean({
       id: dup ? base + "#" + dup : base, seq, personId, workoutExerciseId: weid, exerciseId: s.exerciseId, gymId, time: s.time,
       weight: s.weight, reps: s.reps, repsLeft: s.repsLeft, repsRight: s.repsRight, minutes: s.minutes, unit: s.unit, mode: s.mode,
+      circuitRunId: s.circuitRunId, round: s.round,
     }));
   }
   return {
@@ -358,6 +366,7 @@ export function exerciseTables(t) {
   const customs = new Map(t.exercise.filter((e) => e.custom).sort((a, b) => a.custom.customIndex - b.custom.customIndex).map((e) => [e.id, e.custom]));
   for (const id of customs.keys()) note(id, null);
   for (const r of t.personal_setup) note(r.exerciseId, null);
+  for (const r of t.circuit_exercise ?? []) note(r.exerciseId, null);   // an exercise a circuit uses keeps its row (the circuit's row points at it)
   for (const r of t.logged_set) if (r.manual) note(r.exerciseId, null);
   for (const r of t.logged_set) if (!r.manual) note(r.exerciseId, null);
   for (const r of t.workout_type) addType(r.exerciseTypeId);
@@ -456,7 +465,7 @@ export function fromV4(v4) {
       exerciseId: r.exerciseId, time: r.time, weight: r.weight, reps: r.reps, repsLeft: r.repsLeft, repsRight: r.repsRight, minutes: r.minutes,
       distance: finite(cardio.get(r.workoutExerciseId)?.distance), watts: finite(cardio.get(r.workoutExerciseId)?.watts),
       start: cardio.get(r.workoutExerciseId)?.start ?? undefined, end: cardio.get(r.workoutExerciseId)?.end ?? undefined, unit: r.unit,
-      mode: r.mode, gymId: r.gymId,
+      mode: r.mode, gymId: r.gymId, circuitRunId: r.circuitRunId ?? undefined, round: r.round ?? undefined,
     }));
   return { store, sets };
 }

@@ -28,6 +28,7 @@ import { makeRemote } from "./remote.js";
 import { periodKey, ukToday } from "./reports.js";
 import { initExercise, renderExercise, openExercise, exPanels, clearPanels, addPanel } from "./exercisescreens.js";
 import { initSetup, renderSetup, renderEdit } from "./setupscreens.js";
+import { initCircuits, circuitsBlock, renderCircuit, renderCircuitSetup, renderCircuitEdit, circuitTick, circuitLive, pauseCircuit, circuitBackAction, circuitSetupBack } from "./circuitscreens.js";
 import { initData, renderBackup, renderGarmin, renderSignin, acct, haveAccount, getAuth } from "./datascreens.js";
 import { initGyms, renderGyms, renderGymEdit, renderGymItemAdd, renderGymItemEdit, renderGymSet, renderGymAdd, renderGymHidden } from "./gymscreens.js";
 import { rep, pb, initReports, usePeriod, openProgress, openPbs, renderReport, renderRepDet, renderPbs, renderPb } from "./reportscreens.js";
@@ -156,6 +157,7 @@ const savedTheme = load(KEY.theme, "auto");
 let theme = THEMES.some(([id]) => id === savedTheme) ? savedTheme : "auto";
 if (!sessionTypes.some((t) => t.id === session.type)) session.type = "legs";
 if (session.mode !== "volume") session.mode = "heavy";
+session.circuit = false;   // circuit mode (Training) is not kept between visits: it is chosen with the Circuit button
 
 // ---------- What is on screen ----------
 let screen = "home";
@@ -193,7 +195,7 @@ function syncTimers() {
   const want = (screen === "exercise" || screen === "pick")
     ? exPanels().filter((p) => !isDoneToday(done, p.ex.id, curGym()) && !isStopped(workout, mkey(p.ex.id))).map((p) => mkey(p.ex.id))
     : [];
-  if (want.length > 0 && !isRunning(workout)) workout = startWorkout(Date.now());
+  if ((want.length > 0 || (screen === "circuit" && circuitLive())) && !isRunning(workout)) workout = startWorkout(Date.now());
   if (!isRunning(workout)) return;
   workout = runMachines(workout, want, Date.now());
   save(KEY.workout, workout);
@@ -231,6 +233,7 @@ async function keepAwake() {
 function tick() {
   keepAwake();
   const now = Date.now();
+  circuitTick();
   document.querySelectorAll("[data-t]").forEach((el) => {
     const t = el.dataset.t;
     el.textContent = formatTime(t === "workout" ? workoutElapsed(workout, now) : machineElapsed(workout, t.slice(2), now));
@@ -242,10 +245,11 @@ document.addEventListener("visibilitychange", tick);
 // ---------- Moving between screens ----------
 // Where each screen's Back button (and the phone's back gesture) goes.
 const BACK = {
-  setup: "start", edit: "setup", exercise: "start", pick: "exercise",
+  setup: "start", edit: "setup", exercise: "start", pick: "exercise", circuitEdit: "start",
   backup: "settings", signin: "settings", garmin: "backup", pb: "pbs", repdet: "report", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit", gymHidden: "gyms",
 };
 const SCREENS = {
+  circuit: renderCircuit, circuitSetup: renderCircuitSetup, circuitEdit: renderCircuitEdit,
   start: renderStart, exercise: renderExercise, pick: renderPick, setup: renderSetup,
   home: renderHome, activities: renderActivities, settings: renderSettings,
   edit: renderEdit, backup: renderBackup, signin: renderSignin, garmin: renderGarmin, report: renderReport, repdet: renderRepDet, pbs: renderPbs, pb: renderPb,
@@ -255,7 +259,7 @@ const SCREENS = {
 // The screens that show the bottom tabs, and where each tab goes.
 // Every screen shows the tabs; a deeper screen lights the tab it belongs to.
 const TAB_OF = {
-  home: "home", start: "train", exercise: "train", pick: "train", activities: "activities", report: "progress", repdet: "progress", pbs: "progress", pb: "progress",
+  home: "home", start: "train", circuit: "train", circuitSetup: "train", circuitEdit: "train", exercise: "train", pick: "train", activities: "activities", report: "progress", repdet: "progress", pbs: "progress", pb: "progress",
   settings: "settings", setup: "settings", edit: "settings", backup: "settings", signin: "settings", garmin: "settings",
   gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings", gymHidden: "settings",
 };
@@ -271,7 +275,7 @@ function render() {
   document.body.classList.toggle("onpb", screen === "pbs" || screen === "pb");
   if (!tab) return;
   app.insertAdjacentHTML("beforeend", tabsHtml(tab));
-  document.querySelectorAll("#tabs button").forEach((b) => { b.onclick = () => { if (screen === "exercise" || screen === "pick") clearPanels(); if (b.dataset.tab === "progress") { if (screen !== "report" || rep.from !== "progress") openProgress(); } else if (screen !== TAB_GO[b.dataset.tab]) go(TAB_GO[b.dataset.tab]); }; });
+  document.querySelectorAll("#tabs button").forEach((b) => { b.onclick = () => { if (screen === "exercise" || screen === "pick") clearPanels(); if (screen === "circuit") pauseCircuit(); if (b.dataset.tab === "progress") { if (screen !== "report" || rep.from !== "progress") openProgress(); } else if (screen !== TAB_GO[b.dataset.tab]) go(TAB_GO[b.dataset.tab]); }; });
 }
 
 function go(name) {
@@ -282,6 +286,8 @@ function go(name) {
 }
 
 function goBack() {
+  if (screen === "circuit") return circuitBackAction();
+  if (screen === "circuitSetup") return go(circuitSetupBack());
   if (screen === "exercise") clearPanels();
   go(screen === "report" ? "home" : screen === "pbs" ? (pb.from === "home" ? "home" : "report") : BACK[screen]);
 }
@@ -376,7 +382,7 @@ function renderSettings() {
 
 // ---------- Training: choose the session, then the exercises ----------
 // Choosing a session or day type changes the lists and is remembered straight away.
-const choose = (change) => { Object.assign(session, change); listKind = null; showMore = false; save(KEY.session, session); render(); };
+const choose = (change) => { Object.assign(session, { circuit: false }, change); listKind = null; showMore = false; save(KEY.session, session); render(); };
 
 function renderStart() {
   const t = typeInfo(session.type);
@@ -404,8 +410,11 @@ function renderStart() {
   app.innerHTML = '<div class="train">' +
     headTop("", gymBox + clock + '<button class="chipbtn" id="setupBtn" aria-label="Set up ' + esc(sessionLabel(session)) + '">' + icon("gear") + "</button>") +
     L.chips("types", sessionTypes.map((st) => [st.label, st.id === session.type, () => choose({ type: st.id })]), "choices", "mt10") +
-    (t.weights ? L.chips("modes", [["volume", "Volume"], ["heavy", "Heavy"]].map(([mode, label]) => [label, session.mode === mode, () => choose({ mode })]), "choices", "mt8") : "") +
-    '<div class="area avail"><div class="sechead"><span class="sec">Available exercises</span><span class="left">' + shown.length + " left</span></div>" +
+    (t.weights
+      ? L.chips("modes", [["volume", "Volume"], ["heavy", "Heavy"]].map(([mode, label]) => [label, !session.circuit && session.mode === mode, () => choose({ mode })]).concat([["Circuit", session.circuit, () => choose({ circuit: true })]]), "choices", "mt8")
+      : t.id === "abs" ? L.chips("modes", [["Circuit", session.circuit, () => choose({ circuit: !session.circuit })]], "choices", "mt8") : "") +
+    (session.circuit ? circuitsBlock(L) : "") +
+    (session.circuit ? "" : '<div class="area avail"><div class="sechead"><span class="sec">Available exercises</span><span class="left">' + shown.length + " left</span></div>" +
     (present.length > 1
       ? L.chips("kinds", present.map((k) => [LIST_KINDS.find((x) => x.id === k).label + " " + openCounts[k], k === kind, () => { listKind = k; showMore = false; render(); }]), "choices sm fit", "mt8")
       : "") +
@@ -415,7 +424,7 @@ function renderStart() {
       const n = todaysSets(gymSets(), e.id).length;
       const what = isCardio(e) ? (n === 1 ? " session" : " sessions") : n === 1 ? " set" : " sets";
       return ["<span>&#10003; " + esc(e.name) + "</span><small>" + n + what + " &rsaquo;</small>", () => openExercise(e)];
-    })) + "</div></div></div>";
+    })) + "</div></div>") + "</div>";
 
   L.bind();
   wire({
@@ -603,6 +612,11 @@ initExercise({
 initSetup({
   app, session: () => session, choose, go, goBack, render, curGym, curPerson, exList, peopleView, savePerson, savePairs, pairPrefs, neverNow, sessionPool, sessionLabel,
   typeInfo, hasDayType, modeKey, timeBar, wholeOrNull, myConfig, myEffective, myDefaults, myWarmupReps, myOwnWarmupReps, mySavedExtra,
+});
+initCircuits({
+  app, go, render, db: () => db, sets: () => sets, done: () => done, setDone, saveDb, curGym, curPerson, exList, session: () => session, screen: () => screen,
+  pickable: () => exList().filter((e) => !isCardio(e) && !neverNow()[e.id]).map(personal),
+  exitMode: () => { session.circuit = false; },
 });
 armBack();
 render();

@@ -19,6 +19,9 @@ export const KEYS = {
   exercise_type: ["id"],
   exercise: ["id"],
   personal_setup: ["personId", "gymId", "exerciseId", "dayType"],
+  circuit: ["id"],
+  circuit_exercise: ["id"],
+  circuit_run: ["id"],
   workout: ["id"],
   workout_type: ["id"],
   workout_exercise: ["id"],
@@ -119,6 +122,20 @@ export function hideGym(db, personId, gymId, on = true) {
   return putRow(db, "gym_member", on ? { ...rest, hidden: true } : rest);
 }
 
+// ---------- Circuits: the rows of one circuit ----------
+// A circuit's exercises and runs go with it. The sets logged during a run stay (they are the person's history); they just stop pointing at the run.
+export function dropCircuitRows(db, circuitId) {
+  const runs = new Set(rowsOf(db, "circuit_run", { circuitId }).map((r) => r.id));
+  let next = db;
+  if (runs.size) next = { ...next, tables: { ...next.tables, logged_set: rowsOf(next, "logged_set").map((s) => {
+    if (!runs.has(s.circuitRunId)) return s;
+    const { circuitRunId: _a, round: _b, ...rest } = s;
+    return rest;
+  }) } };
+  for (const table of ["circuit_run", "circuit_exercise"]) next = dropRows(next, table, { circuitId });
+  return dropRows(next, "circuit", { id: circuitId });
+}
+
 // ---------- Deleting a gym ----------
 // Why a gym cannot be deleted by this person, as short codes (empty = it can): "owner" (only an owner deletes), "outdoors" (the place for
 // golf and walks), "last" (the only gym), "sessions" (a workout was logged there), "sets" (a set, or a typed-in best, is saved there),
@@ -141,6 +158,7 @@ export function gymDeleteBlocks(db, personId, gymId) {
 export function deleteGym(db, gymId) {
   let next = db;
   for (const table of ["personal_setup", "gym_member", "gym_equipment"]) next = dropRows(next, table, { gymId });
+  for (const c of rowsOf(db, "circuit", { gymId })) next = dropCircuitRows(next, c.id);   // everyone's circuits there go with it
   return dropRows(next, "gym", { id: gymId });
 }
 

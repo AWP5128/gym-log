@@ -17,12 +17,15 @@ const COLS = {
     min: "n", pins: "j", stackSpec: "j", hidden: "b", muscle: "t", uses: "t", top: "n", watts: "b",
   },
   personal_setup: { personId: "t", gymId: "t", exerciseId: "t", dayType: "t", warmup: "j", working: "j", notes: "t", never: "b", use: "t", singleLimb: "b" },
+  circuit: { id: "t", personId: "t", gymId: "t", name: "t", rounds: "i" },
+  circuit_exercise: { id: "t", circuitId: "t", personId: "t", position: "i", exerciseId: "t", reps: "j", weight: "n" },
+  circuit_run: { id: "t", circuitId: "t", personId: "t", date: "d", status: "t", elapsedS: "n", skipped: "j" },
   workout: { id: "t", personId: "t", gymId: "t", date: "d", start: "s", end: "s" },
   workout_type: { id: "t", workoutId: "t", exerciseTypeId: "t", dayType: "t", start: "s", end: "s" },
   workout_exercise: { id: "t", workoutTypeId: "t", exerciseId: "t", distance: "n", avgHeartRate: "n", zoneMinutes: "j", watts: "n", level: "n", start: "s", end: "s" },
   logged_set: {
     id: "t", seq: "i", personId: "t", workoutExerciseId: "t", exerciseId: "t", gymId: "t", time: "s", weight: "n", reps: "n",
-    repsLeft: "n", repsRight: "n", minutes: "n", unit: "t", mode: "t", manual: "b",
+    repsLeft: "n", repsRight: "n", minutes: "n", unit: "t", mode: "t", manual: "b", circuitRunId: "t", round: "i",
   },
   garmin_activity: {
     id: "t", personId: "t", garminId: "t", activityType: "t", name: "t", start: "s", end: "s", durationS: "n", distanceM: "n",
@@ -33,7 +36,7 @@ const COLS = {
 // parents before children
 export const LOAD_ORDER = [
   "equipment_type", "exercise_type", "exercise", "person", "gym", "gym_member", "gym_equipment", "personal_setup",
-  "workout", "workout_type", "workout_exercise", "logged_set", "garmin_activity",
+  "circuit", "circuit_exercise", "circuit_run", "workout", "workout_type", "workout_exercise", "logged_set", "garmin_activity",
 ];
 export const snake = (k) => k.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
 const camel = (k) => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
@@ -42,7 +45,7 @@ const q = (id) => '"' + id + '"';
 // Values the database needs filled in where the app leaves them out.
 const FILL = {
   exercise_type: { dayTypes: [] }, exercise: { alsoUnder: [] }, person: { defaults: {} }, gym: { units: {} },
-  gym_member: { offTypes: [] }, personal_setup: { dayType: "none" }, logged_set: { manual: false },
+  gym_member: { offTypes: [] }, personal_setup: { dayType: "none" }, logged_set: { manual: false }, circuit_exercise: { reps: [] },
 };
 
 // One app row -> a database row (snake_case keys, blanks left out, the fills the database needs).
