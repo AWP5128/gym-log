@@ -2,11 +2,15 @@
 //   node garmin-export.mjs                       activities since 2026-11-01   -> gym-log-garmin-<today>.json
 //   node garmin-export.mjs --since 2026-11-15    only since that day
 //   node garmin-export.mjs --out other-name.json (keep the name starting gym-log-: git then ignores it)
+//   node garmin-export.mjs --dry                 writes NO file: lists each activity with its steps and climb so you can check them against Garmin Connect
+//   node garmin-export.mjs --no-extras           skip the steps and climb (faster; the file then has heart rate only)
+// Steps and climb (step 131) come from two more tables of the same database: StepsIntraday (steps through the day) and ActivityGPS (heights).
+// Only the two totals go in the file, never the route.
 // Needs Docker Desktop running with the garmin-grafana containers (the one called influxdb). It only READS the watch database.
 // The file holds heart-rate data: do not commit it, share it or put it anywhere public. Import it in the app (Backup > Import Garmin file).
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { parseInflux, makeFile } from "./garminfile.js";
+import { parseInflux, makeFile, seriesOf, withExtras } from "./garminfile.js";
 
 const args = process.argv.slice(2);
 const opt = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -15,9 +19,12 @@ const out = opt("--out") ?? `gym-log-garmin-${new Date().toISOString().slice(0, 
 if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) { console.log("--since must look like 2026-11-15"); process.exit(1); }
 if (!out.startsWith("gym-log-")) { console.log("The file name must start with gym-log- (so git ignores it)."); process.exit(1); }
 
+const dry = args.includes("--dry");
+const extras = !args.includes("--no-extras");
 const question = `SELECT * FROM "ActivitySummary" WHERE time >= '${since}T00:00:00Z'`;
-const r = spawnSync("docker", ["exec", "influxdb", "influx", "-database", "GarminStats", "-precision", "rfc3339", "-format", "json", "-execute", question],
+const ask = (q) => spawnSync("docker", ["exec", "influxdb", "influx", "-database", "GarminStats", "-precision", "rfc3339", "-format", "json", "-execute", q],
   { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+const r = ask(question);
 if (r.error || r.status !== 0) {
   console.log("Could not read the watch database. Is Docker Desktop running, with the influxdb container up?");
   console.log((r.error?.message ?? r.stderr ?? "").toString().slice(0, 300));
@@ -25,9 +32,32 @@ if (r.error || r.status !== 0) {
 }
 const got = parseInflux(r.stdout);
 if (got.error) { console.log(got.error); process.exit(1); }
-writeFileSync(out, makeFile(got.activities));
+let activities = got.activities;
+if (extras) {
+  // the steps of the hour before (a step reading covers the stretch after its time) up to the end, and the heights during the activity
+  const iso = (t) => new Date(t).toISOString();
+  let noSteps = 0, noClimb = 0, failed = 0;
+  activities = activities.map((a) => {
+    const t0 = Date.parse(a.start), t1 = t0 + (a.durationS ?? 0) * 1000;
+    const st = seriesOf(ask(`SELECT "StepsCount" FROM "StepsIntraday" WHERE time >= '${iso(t0 - 3600000)}' AND time <= '${iso(t1)}'`).stdout, "StepsCount");
+    const gp = seriesOf(ask(`SELECT "Altitude" FROM "ActivityGPS" WHERE time >= '${iso(t0)}' AND time <= '${iso(t1)}'`).stdout, "Altitude");
+    if (st.error || gp.error) { failed++; if (failed === 1) console.log("A steps or climb question failed: " + (st.error ?? gp.error)); }
+    const x = withExtras(a, st.points, gp.points);
+    if (x.steps === undefined) noSteps++;
+    if (x.climbM === undefined) noClimb++;
+    if (dry) {
+      const day = a.start.slice(0, 10), mins = Math.round((a.durationS ?? 0) / 60);
+      console.log(`${day} ${a.type.padEnd(18)} ${String(mins).padStart(4)} min  steps ${String(x.steps ?? "-").padStart(6)} (${st.points?.length ?? 0} readings)  climb ${String(x.climbM ?? "-").padStart(4)} m (${gp.points?.length ?? 0} GPS points)`);
+      if (st.points?.length) console.log("     step readings: " + st.points.slice(0, 4).map((p) => iso(p.t).slice(11, 16) + "=" + p.v).join(", ") + (st.points.length > 4 ? ", ..." : ""));
+    }
+    return x;
+  });
+  console.log(`Steps found for ${activities.length - noSteps} of ${activities.length}, climb for ${activities.length - noClimb}.` + (failed ? ` ${failed} questions failed.` : ""));
+}
+if (dry) { console.log("Dry run: no file written. Compare a few lines with Garmin Connect, then run again without --dry."); process.exit(0); }
+writeFileSync(out, makeFile(activities));
 const count = {};
-for (const a of got.activities) count[a.type] = (count[a.type] ?? 0) + 1;
-console.log(`${got.activities.length} activities since ${since} written to ${out}`);
+for (const a of activities) count[a.type] = (count[a.type] ?? 0) + 1;
+console.log(`${activities.length} activities since ${since} written to ${out}`);
 console.log(Object.entries(count).map(([t, n]) => `${t}: ${n}`).join(", "));
 console.log("This file holds heart-rate data: keep it private, and do not commit it.");

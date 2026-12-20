@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseInflux, makeFile, readFile, FILE_FORMAT, FILE_VERSION } from "./garminfile.js";
+import { parseInflux, makeFile, readFile, seriesOf, stepsOver, climbOf, withExtras, FILE_FORMAT, FILE_VERSION } from "./garminfile.js";
 
 // What InfluxDB prints for `select * from ActivitySummary` with -precision rfc3339 -format json (invented numbers).
 const COLS = ["time", "ActivityID", "Activity_ID", "activityName", "activityType", "averageHR", "calories", "distance", "elapsedDuration",
@@ -57,4 +57,58 @@ test("the app refuses a file that is not ours, and counts activities that are no
     { type: "golf", start: "2026-11-20T09:43:40Z", zones: [1, 2, 3] }, { type: "golf", start: "not a time" }, { start: "2026-11-20T09:43:40Z" }, null, "x"] }));
   assert.equal(r.rejected, 4);
   assert.deepEqual(r.activities, [{ id: "2026-11-20T09:43:40.000Z", type: "golf", start: "2026-11-20T09:43:40.000Z" }]);       // 3 zones is not 5: left out, not guessed
+});
+
+test("moving time and the place name come through, blank place names do not", () => {
+  const cols = ["time", "activityType", "movingDuration", "locationName"];
+  const j = (rows) => JSON.stringify({ results: [{ series: [{ name: "ActivitySummary", columns: cols, values: rows }] }] });
+  const a = parseInflux(j([["2026-12-01T10:00:00Z", "walking", 3150.4, " Canal path "], ["2026-12-02T10:00:00Z", "walking", null, "  "]])).activities;
+  assert.deepEqual([a[0].movingS, a[0].location, "location" in a[1], "movingS" in a[1]], [3150.4, "Canal path", false, false]);
+});
+
+test("steps, climb, moving time and place survive the file; junk in those fields is left out", () => {
+  const text = makeFile([{ id: "1", type: "walking", start: "2026-12-01T10:00:00.000Z", steps: 5200, climbM: 34, movingS: 3150, location: "Canal path" }]);
+  assert.deepEqual(readFile(text).activities[0], { id: "1", type: "walking", start: "2026-12-01T10:00:00.000Z", steps: 5200, climbM: 34, movingS: 3150, location: "Canal path" });
+  const bad = readFile(JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, activities: [{ type: "walking", start: "2026-12-01T10:00:00Z", steps: "many", climbM: null, location: 5 }] }));
+  assert.deepEqual(bad.activities, [{ id: "2026-12-01T10:00:00.000Z", type: "walking", start: "2026-12-01T10:00:00.000Z" }]);
+});
+
+test("seriesOf reads one field with its times, skips blanks, and tells errors apart", () => {
+  const ans = (values) => JSON.stringify({ results: [{ series: [{ name: "StepsIntraday", columns: ["time", "StepsCount"], values }] }] });
+  assert.deepEqual(seriesOf(ans([["2026-12-01T10:15:00Z", 40], ["2026-12-01T10:00:00Z", 100], ["2026-12-01T10:30:00Z", null]]), "StepsCount").points,
+    [{ t: Date.parse("2026-12-01T10:00:00Z"), v: 100 }, { t: Date.parse("2026-12-01T10:15:00Z"), v: 40 }]);
+  assert.deepEqual(seriesOf(JSON.stringify({ results: [{ statement_id: 0 }] }), "Altitude"), { points: [] });
+  assert.match(seriesOf(ans([]), "Altitude").error, /no Altitude column/);
+  assert.match(seriesOf(JSON.stringify({ results: [{ error: "boom" }] }), "x").error, /refused.*boom/);
+  assert.match(seriesOf("Failed", "x").error, /not readable/);
+});
+
+test("steps over an activity: whole readings count in full, a reading it only partly covers counts for its share, none = undefined", () => {
+  const T = (hm) => Date.parse("2026-12-01T" + hm + ":00Z");
+  const pts = [["09:45", 300], ["10:00", 900], ["10:15", 600], ["10:30", 450], ["10:45", 50]].map(([hm, v]) => ({ t: T(hm), v }));
+  assert.equal(stepsOver(pts, T("10:00"), T("10:30")), 1500);                       // two whole readings
+  assert.equal(stepsOver(pts, T("10:07"), T("10:37")), Math.round(900 * 8 / 15 + 600 + 450 * 7 / 15));   // the first and last readings are shared
+  assert.equal(stepsOver(pts, T("12:00"), T("12:30")), undefined);
+  assert.equal(stepsOver([], T("10:00"), T("10:30")), undefined);
+  assert.equal(stepsOver([{ t: T("10:00"), v: 80 }], T("10:00"), T("10:05")), Math.round(80 * 5 / 15));   // one reading: a 15 minute stretch is assumed
+});
+
+test("climb adds up the real rises only: a wobble is ignored, a hill is counted, a flat or short list is nothing or undefined", () => {
+  const flat = Array.from({ length: 60 }, (_, i) => 100 + (i % 2 ? 0.8 : -0.8));
+  assert.equal(climbOf(flat), 0);
+  const hill = [...Array.from({ length: 40 }, (_, i) => 100 + i), ...Array.from({ length: 40 }, (_, i) => 139 - i)];      // up 39 m, down again
+  assert.ok(Math.abs(climbOf(hill) - 39) <= 4, "got " + climbOf(hill));
+  const twice = [...hill, ...hill];
+  assert.ok(Math.abs(climbOf(twice) - 78) <= 8, "got " + climbOf(twice));
+  assert.equal(climbOf([100]), undefined);
+  assert.equal(climbOf([]), undefined);
+  assert.equal(climbOf([100, NaN, null, 104, 110]), climbOf([100, 104, 110]));
+});
+
+test("withExtras adds the two totals and leaves them off when there are no readings", () => {
+  const a = { id: "9", type: "walking", start: "2026-12-01T10:00:00.000Z", durationS: 1800 };
+  const pts = [{ t: Date.parse("2026-12-01T10:00:00Z"), v: 700 }, { t: Date.parse("2026-12-01T10:15:00Z"), v: 650 }];
+  const alt = Array.from({ length: 30 }, (_, i) => ({ t: i, v: 50 + i }));
+  assert.deepEqual(withExtras(a, pts, alt), { ...a, steps: 1350, climbM: climbOf(alt.map((p) => p.v)) });
+  assert.deepEqual(withExtras(a, [], []), a);
 });

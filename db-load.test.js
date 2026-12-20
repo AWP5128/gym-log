@@ -66,7 +66,8 @@ test("an outdoors place (golf and walks) and its garmin row load and read back i
   const v4 = richV4();
   v4.tables.gym.push({ id: "g-outdoors", name: "Outdoors", units: {}, outdoors: true });
   v4.tables.garmin_activity.push({ id: "awp:garmin:1", personId: "awp", garminId: "1", activityType: "golf", start: "2026-11-20T09:43:40.000Z",
-    end: "2026-11-20T13:42:57.000Z", durationS: 14357.125, distanceM: 10774.67, avgHr: 86, maxHr: 117, zone1S: 4421.986, zone2S: 115, zone3S: 0, zone4S: 0, zone5S: 0 });
+    end: "2026-11-20T13:42:57.000Z", durationS: 14357.125, distanceM: 10774.67, avgHr: 86, maxHr: 117, zone1S: 4421.986, zone2S: 115, zone3S: 0, zone4S: 0, zone5S: 0,
+    steps: 21400, climbM: 83.5, movingS: 13900, location: "Brockhill" });
   const db = await freshDb();
   await loadTables(db, v4);
   assert.deepEqual(compareTables(v4, await readTables(db)), []);

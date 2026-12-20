@@ -2,7 +2,7 @@
 // activities from the export file and the saved db, and gives back what it found and the new db. Nothing here is guessed:
 // a match that is not clear is reported as "near" or "ambiguous" so the person decides.
 //
-// An activity: { id, type, name, start (ISO, UTC), durationS, distanceM, avgHr, maxHr, calories, zones: [z1..z5 seconds] }
+// An activity: { id, type, name, start (ISO, UTC), durationS, distanceM, avgHr, maxHr, calories, zones: [z1..z5 seconds], steps, climbM, movingS, location }
 // MASTER RULE: the gym app is master for times, distance and watts and the watch is master for heart rate. A matched activity
 // is saved as a garmin_activity row (the watch's own readings) linked to the workout; the workout rows are never changed.
 // Only golf and walks, which have no logged workout, get workout rows, with the watch's times and distance.
@@ -55,8 +55,13 @@ function pick(a, wins) {
   return { how: "near", wins: best };
 }
 
+// Steps, climb, moving time and place arrived in step 131: an activity saved before has none of them, so a file that carries them
+// fills them in (only the blanks; nothing already saved is changed).
+const FILL_NAME = { steps: "steps", climbM: "climb", movingS: "moving time", location: "place" };
+const fillOf = (g, a) => Object.fromEntries(Object.keys(FILL_NAME).filter((k) => (g[k] === undefined || g[k] === null) && (typeof a[k] === "string" ? a[k] !== "" : Number.isFinite(a[k]))).map((k) => [k, a[k]]));
+
 // What each activity matches. Returns [{ act, status, workoutId?, workoutTypeId?, workoutExerciseId?, note }].
-// status: "have" (already saved), "match", "near" (offered, needs a yes), "ambiguous" (no link made), "create" (golf or a walk
+// status: "have" (already saved), "update" (saved, but the file has details it lacks), "match", "near" (offered, needs a yes), "ambiguous" (no link made), "create" (golf or a walk
 // with no workout yet: rows will be made), "none" (kept on its own, no workout).
 export function matchActivities(acts, db, personId) {
   const t = db.tables;
@@ -66,11 +71,15 @@ export function matchActivities(acts, db, personId) {
     const p = parts.find((q) => q.id === x.workoutTypeId);
     return p && x.start ? { ...x, workoutId: p.workoutId, ...span(x.start, x.end) } : null;
   }).filter(Boolean);
-  const have = new Set(rowsOf(db, "garmin_activity").filter((g) => g.personId === personId).map((g) => g.garminId));
+  const have = new Map(rowsOf(db, "garmin_activity").filter((g) => g.personId === personId).map((g) => [g.garminId, g]));
 
   const out = acts.map((act) => {
     const r = { act, status: "none", note: "" };
-    if (have.has(String(act.id ?? act.start))) return { ...r, status: "have", note: "already saved" };
+    const saved = have.get(String(act.id ?? act.start));
+    if (saved) {
+      const fill = fillOf(saved, act);
+      return Object.keys(fill).length ? { ...r, status: "update", fill, note: "adds " + Object.keys(fill).map((k) => FILL_NAME[k]).join(", ") } : { ...r, status: "have", note: "already saved" };
+    }
     let found;
     if (act.type === "strength_training") {
       found = pick(act, parts.filter((p) => STRENGTH.has(p.exerciseTypeId)));
@@ -120,6 +129,7 @@ export const garminRow = (personId, p) => {
     start: iso(ms(a.start)), end: iso(endMs(a)), durationS: finite(a.durationS), distanceM: finite(a.distanceM), avgHr: finite(a.avgHr),
     maxHr: finite(a.maxHr), calories: finite(a.calories),
     zone1S: finite(z[0]), zone2S: finite(z[1]), zone3S: finite(z[2]), zone4S: finite(z[3]), zone5S: finite(z[4]),
+    steps: finite(a.steps), climbM: finite(a.climbM), movingS: finite(a.movingS), location: typeof a.location === "string" && a.location ? a.location : undefined,
     workoutId: p.workoutId, workoutTypeId: p.workoutTypeId, workoutExerciseId: p.workoutExerciseId,
   };
   return Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined && v !== null));
@@ -133,6 +143,11 @@ export function importActivities(db0, personId, proposals, { random = cryptoRand
   let db = db0;
   for (const p of proposals) {
     if (p.status === "have") continue;
+    if (p.status === "update") {
+      const g = rowsOf(db, "garmin_activity").find((x) => x.personId === personId && x.garminId === String(p.act.id ?? p.act.start));
+      if (g) db = putRow(db, "garmin_activity", { ...g, ...p.fill });
+      continue;
+    }
     let links = p;
     if (p.status === "create") {
       const made = outdoorRows(db, personId, p.act, random);
@@ -177,8 +192,8 @@ function outdoorRows(db0, personId, a, random) {
 // ---------- The confirm list (Backup > Import Garmin file) ----------
 // One row per activity: what it is, what it matched, and what will happen to it; a tap on the row steps through the choices.
 //   link = save it linked to the workout; alone = save it with no workout; create = make the golf or walk workout; skip = leave it out.
-const CHOICES = { match: ["link", "skip"], near: ["link", "alone", "skip"], ambiguous: ["alone", "skip"], create: ["create", "skip"], none: ["alone", "skip"], have: ["skip"] };
-export const CHOICE_LABEL = { link: "Link", alone: "On its own", create: "Make workout", skip: "Skip" };
+const CHOICES = { match: ["link", "skip"], near: ["link", "alone", "skip"], ambiguous: ["alone", "skip"], create: ["create", "skip"], none: ["alone", "skip"], have: ["skip"], update: ["update", "skip"] };
+export const CHOICE_LABEL = { link: "Link", alone: "On its own", create: "Make workout", update: "Add details", skip: "Skip" };
 export const defaultChoice = (p) => CHOICES[p.status][0];
 export const nextChoice = (p, c) => { const l = CHOICES[p.status]; return l[(l.indexOf(c) + 1) % l.length]; };
 export const canChange = (p) => CHOICES[p.status].length > 1;
@@ -211,7 +226,7 @@ export function describe(p, db) {
     : p.workoutTypeId ? pretty(rowsOf(db, "workout_type").find((x) => x.id === p.workoutTypeId)?.exerciseTypeId ?? "workout") : "workout";
   const target = what + (w ? " on " + dayText(w.date + "T12:00:00Z") : "");
   const detail = {
-    have: "Already saved", match: "Matches " + target, near: "Close match: " + target + ". Check it", create: "A new " + typeName(a.type).toLowerCase() + " workout",
+    have: "Already saved", update: "Already saved: " + (p.note || "adds new details"), match: "Matches " + target, near: "Close match: " + target + ". Check it", create: "A new " + typeName(a.type).toLowerCase() + " workout",
     ambiguous: "Could fit more than one workout" + (p.note ? " (" + p.note + ")" : ""), none: p.note || "No workout found",
   }[p.status];
   return { title, detail: p.status === "match" && p.note ? detail + " (" + p.note + ")" : detail };

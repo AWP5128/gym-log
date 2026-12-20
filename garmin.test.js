@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { openDb, rowsOf, gymsOf, putSets } from "./db.js";
 import { TABLES } from "./schema4.js";
 import { makeSet } from "./log.js";
-import { dedupe, matchActivities, importActivities, garminRow, garminStatus, NEAR_MS } from "./garmin.js";
+import { dedupe, matchActivities, importActivities, garminRow, garminStatus, describe, accepted, NEAR_MS } from "./garmin.js";
 
 // A small saved db: one person, one gym, and workouts shaped like real ones (times only, no real data).
 const at = (day, hm) => `2026-11-${day}T${hm}:00.000Z`;
@@ -206,4 +206,42 @@ test("garminStatus says how many are saved, the newest, and when a file was last
   assert.deepEqual(garminStatus(db(rows), "awp", "2026-11-28T17:50:00.000Z"), [
     "3 activities saved. Newest: Fri 27 Nov 18:20.", "Last import saved on this phone: Sat 28 Nov 17:50."]);
   assert.deepEqual(garminStatus(db([rows[0]]), "awp", null), ["1 activity saved. Newest: Sat 14 Nov 10:31."]);
+});
+
+// ---------- step 131: steps, climb, moving time and place on the saved row; filling them into activities saved earlier
+test("garminRow carries steps, climb, moving time and place, and leaves them out when blank", () => {
+  const row = garminRow("awp", { act: act({ id: 4, type: "walking", start: at("20", "10:00"), steps: 5200, climbM: 34, movingS: 3100, location: "Canal path" }) });
+  assert.deepEqual([row.steps, row.climbM, row.movingS, row.location], [5200, 34, 3100, "Canal path"]);
+  const bare = garminRow("awp", { act: act({ id: 5, type: "walking", start: at("20", "10:00"), steps: NaN, location: "" }) });
+  assert.ok(!("steps" in bare) && !("climbM" in bare) && !("movingS" in bare) && !("location" in bare));
+});
+
+test("an activity saved before step 131 is offered the new details; only blanks are filled and nothing else changes", () => {
+  const d0 = D();
+  const first = importActivities(d0, "awp", matchActivities([act({ id: 61, type: "walking", start: at("21", "09:00"), durationS: 1800, distanceM: 2500 })], d0, "awp"));
+  const before = rowsOf(first, "garmin_activity").find((g) => g.garminId === "61");
+  assert.ok(!("steps" in before));
+  const again = act({ id: 61, type: "walking", start: at("21", "09:00"), durationS: 1800, distanceM: 2500, steps: 3100, climbM: 12, location: "Park loop" });
+  const [p] = matchActivities([again], first, "awp");
+  assert.deepEqual([p.status, p.fill, p.note], ["update", { steps: 3100, climbM: 12, location: "Park loop" }, "adds steps, climb, place"]);
+  assert.match(describe(p, first).detail, /Already saved: adds steps, climb, place/);
+  const after = importActivities(first, "awp", accepted([{ p, choice: "update" }]));
+  const g = rowsOf(after, "garmin_activity").filter((x) => x.garminId === "61");
+  assert.equal(g.length, 1);
+  assert.deepEqual({ ...g[0], steps: undefined, climbM: undefined, location: undefined }, { ...before, steps: undefined, climbM: undefined, location: undefined });
+  assert.deepEqual([g[0].steps, g[0].climbM, g[0].location], [3100, 12, "Park loop"]);
+  // a second import of the same file has nothing left to add
+  assert.equal(matchActivities([again], after, "awp")[0].status, "have");
+  // a value already saved is never overwritten
+  const other = matchActivities([{ ...again, steps: 9999, movingS: 1700 }], after, "awp")[0];
+  assert.deepEqual([other.status, other.fill], ["update", { movingS: 1700 }]);
+});
+
+test("skipping an update changes nothing, and an update is not counted as already saved", async () => {
+  const { defaultChoice, nextChoice, canChange } = await import("./garmin.js");
+  const d0 = D();
+  const first = importActivities(d0, "awp", matchActivities([act({ id: 62, type: "walking", start: at("22", "09:00"), durationS: 900 })], d0, "awp"));
+  const [p] = matchActivities([act({ id: 62, type: "walking", start: at("22", "09:00"), durationS: 900, steps: 1200 })], first, "awp");
+  assert.deepEqual([defaultChoice(p), nextChoice(p, "update"), canChange(p)], ["update", "skip", true]);
+  assert.deepEqual(rowsOf(importActivities(first, "awp", accepted([{ p, choice: "skip" }])), "garmin_activity"), rowsOf(first, "garmin_activity"));
 });

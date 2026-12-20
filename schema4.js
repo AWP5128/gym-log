@@ -46,7 +46,7 @@
 //                     logged_set: { id, personId, gymId, exerciseId, manual: true, weight, reps, time: null }.
 //   Garmin (private heart-rate data from the watch, added step 74)
 //     garmin_activity { id (person:garmin:activityId), personId, garminId, activityType, name, start, end, durationS, distanceM,
-//                       avgHr, maxHr, calories, zone1S..zone5S (seconds in each heart-rate zone), workoutId, workoutTypeId, workoutExerciseId }
+//                       avgHr, maxHr, calories, zone1S..zone5S (seconds in each heart-rate zone), steps, climbM (metres climbed), movingS, location (step 131), workoutId, workoutTypeId, workoutExerciseId }
 //                     the three links are blank until a session is matched to a workout; workoutId is what reports add up by
 //
 // Not carried over (they are about today, not history): the running workout timer, the done-today list and

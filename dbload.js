@@ -30,6 +30,7 @@ const COLS = {
   garmin_activity: {
     id: "t", personId: "t", garminId: "t", activityType: "t", name: "t", start: "s", end: "s", durationS: "n", distanceM: "n",
     avgHr: "n", maxHr: "n", calories: "n", zone1S: "n", zone2S: "n", zone3S: "n", zone4S: "n", zone5S: "n",
+    steps: "i", climbM: "n", movingS: "n", location: "t",
     workoutId: "t", workoutTypeId: "t", workoutExerciseId: "t",
   },
 };

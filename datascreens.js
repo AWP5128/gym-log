@@ -114,10 +114,11 @@ export function renderGarmin() {
     back: H.goBack,
     garSave: () => {
       const n = saving;
+      const upd = accepted(gar.rows).filter((p) => p.status === "update").length;
       H.saveDb(importActivities(H.db(), H.curPerson(), accepted(gar.rows)));
       gar = { rows: [], dropped: 0 };
       save(KEY.lastGarmin, new Date().toISOString());
-      backupMsg = "Saved " + n + (n === 1 ? " Garmin activity." : " Garmin activities.") + " Your own workout times, distances and watts were not changed.";
+      backupMsg = "Saved " + n + (n === 1 ? " Garmin activity" : " Garmin activities") + (upd ? " (" + upd + " already saved, with new details added)." : ".") + " Your own workout times, distances and watts were not changed.";
       H.go("backup");
     },
   });

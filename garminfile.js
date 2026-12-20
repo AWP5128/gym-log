@@ -3,11 +3,13 @@
 // its name starts gym-log- so git ignores it, and it must never be committed or shared.
 //
 //   { format: "gym-log-garmin", version: 1, exported: ISO, activities: [ activity ] }
-//   activity = { id, type, name, start (ISO UTC), durationS, distanceM, avgHr, maxHr, calories, zones: [z1..z5 seconds] }
+//   activity = { id, type, name, start (ISO UTC), durationS, distanceM, avgHr, maxHr, calories, zones: [z1..z5 seconds],
+//                steps, climbM, movingS, location }   (the last four are optional: step 131; older files simply do not have them)
 export const FILE_FORMAT = "gym-log-garmin";
 export const FILE_VERSION = 1;
 
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 1000) / 1000 : undefined);
+const str = (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : undefined);
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 // InfluxDB gives times as text ("2026-11-22T10:47:00Z") when asked for rfc3339; a number is read as ns, ms or s by its size
 const when = (t) => {
@@ -38,6 +40,7 @@ export function parseInflux(text) {
       id: String(get("ActivityID") ?? get("Activity_ID") ?? start), type, name: typeof get("activityName") === "string" ? get("activityName") : undefined,
       start, durationS: num(get("elapsedDuration")), distanceM: num(get("distance")), avgHr: num(get("averageHR")), maxHr: num(get("maxHR")),
       calories: num(get("calories")), zones: zones.some((z) => z !== undefined) ? zones.map((z) => z ?? 0) : undefined,
+      movingS: num(get("movingDuration")), location: str(get("locationName")),
     }));
   }
   return { activities: activities.sort((a, b) => (a.start < b.start ? -1 : 1)), skipped };
@@ -61,7 +64,69 @@ export function readFile(text) {
     activities.push(clean({
       id: String(a.id ?? new Date(a.start).toISOString()), type: a.type, name: typeof a.name === "string" ? a.name : undefined, start: new Date(a.start).toISOString(),
       durationS: num(a.durationS), distanceM: num(a.distanceM), avgHr: num(a.avgHr), maxHr: num(a.maxHr), calories: num(a.calories), zones,
+      steps: num(a.steps), climbM: num(a.climbM), movingS: num(a.movingS), location: str(a.location),
     }));
   }
   return { activities, rejected };
+}
+
+// ---------- Steps and climb (step 131). The laptop script asks the watch database for the steps and the GPS heights of each activity;
+// these pure helpers turn the answers into the two numbers. Nothing is guessed: no readings gives "undefined", never 0.
+
+// The text InfluxDB printed for `select "<field>" from ...` (-format json) -> { points: [{ t (ms), v }] } or { error }. Blank readings are skipped.
+export function seriesOf(textIn, field) {
+  let j;
+  try { j = JSON.parse(textIn); } catch { return { error: "The database answer was not readable (not JSON)." }; }
+  const res = j?.results?.[0];
+  if (j?.error || res?.error) return { error: "The database refused the question: " + String(j?.error ?? res.error).slice(0, 120) };
+  const series = res?.series?.[0];
+  if (!series) return { points: [] };
+  const cols = series.columns.map((c) => c.toLowerCase());
+  const ti = cols.indexOf("time");
+  const vi = cols.indexOf(field.toLowerCase());
+  if (ti < 0 || vi < 0) return { error: "The answer has no " + field + " column." };
+  const points = [];
+  for (const row of series.values ?? []) {
+    const t = Date.parse(when(row[ti]) ?? "");
+    const v = row[vi];
+    if (Number.isFinite(t) && typeof v === "number" && Number.isFinite(v)) points.push({ t, v });
+  }
+  return { points: points.sort((a, b) => a.t - b.t) };
+}
+
+// Steps between startMs and endMs from the day's step readings. Each reading is the steps in one short stretch that starts at its
+// time (15 minutes on the watch); a stretch the activity only partly covers counts for the part it covers. Nothing to go on = undefined.
+export function stepsOver(points, startMs, endMs) {
+  if (!points?.length || !(endMs > startMs)) return undefined;
+  const gaps = points.slice(1).map((p, i) => p.t - points[i].t).filter((g) => g > 0);
+  const bucket = Math.min(3600000, Math.max(60000, gaps.length ? Math.min(...gaps) : 900000));
+  let n = 0;
+  let any = false;
+  for (const p of points) {
+    const overlap = Math.min(p.t + bucket, endMs) - Math.max(p.t, startMs);
+    if (overlap > 0) { n += p.v * Math.min(1, overlap / bucket); any = true; }
+  }
+  return any ? Math.round(n) : undefined;
+}
+
+// Metres climbed, from the GPS heights in order. The heights are smoothed (5 readings) and a rise only counts once it is at least
+// `min` metres above the last low point, so a wobbling reading is not added up as climbing. Fewer than two readings = undefined.
+export function climbOf(heights, min = 3) {
+  const h = (heights ?? []).filter((v) => typeof v === "number" && Number.isFinite(v));
+  if (h.length < 2) return undefined;
+  const sm = h.map((_, i) => { const w = h.slice(Math.max(0, i - 2), i + 3); return w.reduce((a, b) => a + b, 0) / w.length; });
+  let ref = sm[0];
+  let gain = 0;
+  for (const v of sm) {
+    if (v - ref >= min) { gain += v - ref; ref = v; }
+    else if (ref - v >= min) ref = v;
+  }
+  return Math.round(gain);
+}
+
+// An activity with its steps and climb added (left off when there is no reading).
+export function withExtras(a, stepPoints, altPoints) {
+  const t0 = Date.parse(a.start);
+  const t1 = t0 + (a.durationS ?? 0) * 1000;
+  return clean({ ...a, steps: stepsOver(stepPoints, t0, t1), climbM: climbOf((altPoints ?? []).map((p) => p.v)) });
 }
