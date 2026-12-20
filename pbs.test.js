@@ -140,6 +140,17 @@ test("text: pounds first with kilos in brackets, speeds with miles, reps", () =>
   assert.equal(recordText("watts", 126.4), "126 W");
   assert.equal(Math.round(chartValue("weight", 45.359237)), 100);
   assert.equal(chartValue("speed", 9.8), 9.8);
+  // the units setting (step 136): metric puts kilos first, imperial pounds first and miles first
+  assert.equal(kgText(45.359237, false, "metric"), "45.4 kg (100 lb)");
+  assert.equal(kgText(45.359237, true, "metric"), "45.4 kg");
+  assert.equal(kgText(45.359237, false, "imperial"), "100 lb (45.4 kg)");
+  assert.equal(recordText("speed", 10, false, "imperial"), "6.2 mph (10 km/h)");
+  assert.equal(recordText("dist", 5.1, true, "imperial"), "3.2 mi");
+  assert.equal(recordText("dist", 5.1, false, "metric"), "5.1 km (3.2 mi)");
+  assert.equal(chartValue("weight", 45.359237, "metric"), 45.359237);
+  assert.equal(Math.round(chartValue("weight", 45.359237, "imperial")), 100);
+  assert.equal(Math.round(chartValue("speed", 10, "imperial") * 10) / 10, 6.2);
+  assert.equal(chartValue("speed", 10, "metric"), 10);
 });
 
 test("one exercise at several gyms can be compared as one: records tagged with their gym, best slot record", () => {

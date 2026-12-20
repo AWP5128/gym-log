@@ -255,8 +255,8 @@ export function zoneRows(zones, type = "all") {
 // ---------- Text ----------
 export const LB_PER_KG = 1 / 0.45359237;
 const num = (n) => Math.round(n).toLocaleString("en-GB");
-// Pounds first and kilos in brackets, as the bests: "12,340 lb (5,597 kg)".
-export const weightText = (kg) => num(kg * LB_PER_KG) + " lb (" + num(kg) + " kg)";
+// Pounds first and kilos in brackets, as the bests: "12,340 lb (5,597 kg)"; metric (step 136) puts the kilos first.
+export const weightText = (kg, unit) => (unit === "metric" ? num(kg) + " kg (" + num(kg * LB_PER_KG) + " lb)" : num(kg * LB_PER_KG) + " lb (" + num(kg) + " kg)");
 // Hours, minutes and seconds: 3930 is "1:05:30" and 330 is "0:05:30".
 export function hms(s) {
   const t = Math.round(s);

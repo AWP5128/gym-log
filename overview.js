@@ -25,19 +25,21 @@ export function overview(db, period = "month", today = ukToday()) {
 // "45.7 km" and "28.4 mi" for a distance in kilometres.
 export const kmText = (km) => (Math.round(km * 10) / 10) + " km";
 export const miText = (km) => (Math.round(km * 0.621371 * 10) / 10) + " mi";
+// The distance in the chosen units (step 136): "28.4 mi" when imperial, otherwise "45.7 km".
+export const distText = (km, unit = "metric") => (unit === "imperial" ? miText(km) : kmText(km));
 
 // ---------- The Activities list ----------
 // The watch's activities, newest first, as lines of text: { id, kind, title, detail }. kind is golf, walking, cardio, strength or other.
 const KIND_OF = { golf: "golf", walking: "walking", elliptical: "cardio", indoor_cycling: "cardio", indoor_rowing: "cardio", strength_training: "strength" };
 export const ACTIVITY_KINDS = [["all", "All"], ["golf", "Golf"], ["walking", "Walks"], ["cardio", "Cardio"], ["strength", "Strength"]];
 
-export function activityList(db, kind = "all", limit = 60) {
+export function activityList(db, kind = "all", limit = 60, unit = "metric") {
   const rows = db.tables.garmin_activity
     .filter((g) => g.start)
     .sort((a, b) => (a.start < b.start ? 1 : a.start > b.start ? -1 : 0))
     .map((g) => ({
       id: g.id, kind: KIND_OF[g.activityType] ?? "other", title: typeName(g.activityType),
-      detail: [whenText(g.start), g.durationS > 0 ? lengthText(g.durationS) : "", g.distanceM > 0 ? kmText(g.distanceM / 1000) : "", g.avgHr > 0 ? "avg " + Math.round(g.avgHr) + " bpm" : ""].filter(Boolean).join(" \u00b7 "),
+      detail: [whenText(g.start), g.durationS > 0 ? lengthText(g.durationS) : "", g.distanceM > 0 ? distText(g.distanceM / 1000, unit) : "", g.avgHr > 0 ? "avg " + Math.round(g.avgHr) + " bpm" : ""].filter(Boolean).join(" \u00b7 "),
     }));
   const counts = Object.fromEntries(ACTIVITY_KINDS.map(([id]) => [id, id === "all" ? rows.length : rows.filter((r) => r.kind === id).length]));
   const shown = rows.filter((r) => kind === "all" || r.kind === kind);

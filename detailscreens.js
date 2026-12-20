@@ -3,17 +3,17 @@
 // Compare table use; steps and climb appear once the watch has given some. Sessions lists the sessions behind the figure; Compare sets
 // this period against the last, and a tap on a row opens a breakdown (by exercise, muscle, gym, place or over time) with its own measure chips.
 // reportscreens.js hands over what it owns: { H, rep, usePeriod } (H.db() is the saved data, rep the period shared with the reports).
-import { load, save, KEY } from "./storage.js";
+import { isImperial, setUnit } from "./units.js";
 import { periodKey, periodLabel, periodRange, shiftKey, ukToday } from "./reports.js";
 import { detailSessions, windows, inRange, totals, measuresFor, measureOf, sessionValue, compareRows, chipsFor, dimsFor, breakdownRows, niceAxis, DETAIL_TYPES, ACT_COLOR } from "./actdetails.js";
 import { esc, wire } from "./ui.js";
 
-const det = { view: "sessions", by: "type", measure: "count", drill: null, bd: null, bm: null, sel: null, unit: load(KEY.detUnit, "metric") === "imperial" ? "imperial" : "metric" };
+const det = { view: "sessions", by: "type", measure: "count", drill: null, bd: null, bm: null, sel: null };
 const PERIODS = [["week", "Week"], ["month", "Month"], ["quarter", "Quarter"], ["year", "Year"]];
 const TYPE_NAME = Object.fromEntries(DETAIL_TYPES);
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const MI = 0.621371, FT = 3.28084, LB = 2.20462, NB = "\u00a0";
-const imp = () => det.unit === "imperial";
+const imp = () => isImperial();   // the one units setting of the whole app (units.js)
 const num = (v) => Math.round(v).toLocaleString("en-GB");
 const hm = (m) => { m = Math.round(m); const h = Math.floor(m / 60); return h ? h + "h" + NB + String(m % 60).padStart(2, "0") + "m" : m + "m"; };
 const dist = (km) => (Math.round((imp() ? km * MI : km) * 10) / 10).toLocaleString("en-GB") + NB + (imp() ? "mi" : "km");
@@ -112,7 +112,7 @@ export function renderActDetails({ H, rep, usePeriod }) {
       usePeriod(v, periodKey(today >= from && today <= to ? today : from, v));
     } else if (a === "prev") rep.key = shiftKey(key, period, -1);
     else if (a === "next") rep.key = shiftKey(key, period, 1);
-    else if (a === "unit") { det.unit = v; save(KEY.detUnit, v); }
+    else if (a === "unit") setUnit(v);
     else if (a === "measure") det.measure = v;
     else if (a === "view") { det.view = v; det.drill = null; }
     else if (a === "by") { det.by = v; det.drill = null; }

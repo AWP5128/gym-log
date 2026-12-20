@@ -214,6 +214,8 @@ test("All is the whole history: key all, years inside it, no earlier or later", 
 test("text: pounds first with kilos in brackets, and hours, minutes and seconds", () => {
   assert.equal(weightText(1000), "2,205 lb (1,000 kg)");
   assert.equal(weightText(0), "0 lb (0 kg)");
+  assert.equal(weightText(1000, "metric"), "1,000 kg (2,205 lb)");
+  assert.equal(weightText(1000, "imperial"), "2,205 lb (1,000 kg)");
   assert.equal(hms(3930), "1:05:30");
   assert.equal(hms(330), "0:05:30");
   assert.equal(hms(0), "0:00:00");

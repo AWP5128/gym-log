@@ -14,8 +14,9 @@ import {
 } from "./gym.js";
 import {
   migrateLegacy, neverIds, useIds, } from "./store.js";
-import { overview, kmText, miText, activityList, ACTIVITY_KINDS, OVERVIEW_PERIODS, PERIOD_WORDS } from "./overview.js";
+import { overview, kmText, miText, distText, activityList, ACTIVITY_KINDS, OVERVIEW_PERIODS, PERIOD_WORDS } from "./overview.js";
 import { backupAge } from "./backup.js";
+import { UNITS, getUnit, setUnit, isImperial } from "./units.js";
 import { muscleOf, muscleLabel, partnerGroups, pairedPartners, getPairs, setPairs, addPair, removePair, pairedWith, ANY_DAY_SUPERSET } from "./superset.js";
 import { KEY, load, loadList, save, removeOldKeys } from "./storage.js";
 import { toStoreV4, readStore, readSets } from "./schema4.js";
@@ -328,7 +329,7 @@ function renderHome() {
     '<div class="sec">Your fitness</div><div class="nav">' +
     tiles.map(([label, ic, to], i) => '<button id="nav' + i + '"' + (to ? "" : ' class="ph"') + ">" + icon(ic) + "<span>" + label + "</span>" + (label === "Goals" ? '<span class="soon">SOON</span>' : "") + "</button>").join("") + "</div>" +
     '<div class="sec">Overview</div>' + L.chips("period", OVERVIEW_PERIODS.map(([id, label]) => [label, id === rep.overview, () => { usePeriod(id, periodKey(ukToday(), id)); render(); }]), "choices sm fit") + '<div class="stats">' +
-    [["Strength", icon("dumb"), String(o.strength), "sessions " + when], ["Walking", icon("act"), kmText(o.walkKm), miText(o.walkKm) + " " + when],
+    [["Strength", icon("dumb"), String(o.strength), "sessions " + when], ["Walking", icon("act"), distText(o.walkKm, getUnit()), (isImperial() ? kmText(o.walkKm) : miText(o.walkKm)) + " " + when],
       ["Activities", icon("chart"), String(o.activities), when], ["Personal bests", icon("trophy"), String(o.bests), when]]
       .map(([label, ic, val, sub], i) => '<button class="tile" id="stat' + i + '">' + ic + '<span class="cap">' + label + '</span><span class="val">' + val + '</span><small>' + sub + "</small></button>").join("") + "</div>";
   tiles.forEach(([, , to], i) => { if (to) $("nav" + i).onclick = () => (to === "progress" ? openProgress() : go(to)); });
@@ -352,7 +353,7 @@ let actKind = "all";   // which activities the Activities tab shows
 
 function renderActivities() {
   const L = blocks();
-  const v = activityList(db, actKind);
+  const v = activityList(db, actKind, 60, getUnit());
   app.innerHTML = headTop("Activities") +
     L.chips("actKinds", ACTIVITY_KINDS.map(([id, label]) => [label + " " + v.counts[id], id === actKind, () => { actKind = id; render(); }]), "choices sm fit", "mt12") +
     (v.rows.length
@@ -372,6 +373,8 @@ function renderSettings() {
     L.items("setGyms", [["Gyms<small>In use: " + esc(gymName(curGym())) + "</small>", () => go("gyms")]]) +
     '<div class="sec">Personal</div>' +
     L.items("setSetup", [["Set up exercises<small>" + esc(sessionLabel(session)) + "</small>", () => go("setup")]]) +
+    '<div class="sec">Units</div>' +
+    L.chips("units", UNITS.map(([id, label]) => [label, id === getUnit(), () => { setUnit(id); render(); }])) +
     '<div class="sec">Appearance</div>' +
     L.chips("themes", THEMES.map(([id, label]) => [label, id === theme, () => setTheme(id)])) +
     '<div class="sec">Data</div>' +

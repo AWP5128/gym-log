@@ -5,10 +5,12 @@ import { load, save, KEY } from "./storage.js";
 import { REPORT_PERIODS, PERIOD_LABEL, CHILD, ACTIVITY_TYPES, LB_PER_KG, periodKey, periodRange, periodLabel, shiftKey, ukToday, firstDay, viewReport, zoneRows, hms, weightText } from "./reports.js";
 import { PERIOD_WORDS } from "./overview.js";
 import { stackChart, pairChart, compact } from "./charts.js";
+import { getUnit } from "./units.js";
 import { pbGroups, pbRecords, pbFirstDay, pbBuckets, mergeGroups, slotBest, recordText, chartValue, kgText, PB_CATS, PB_KINDS } from "./pbs.js";
 import { $, esc, optionsHtml, selectHtml, muted, subHead, wire, blocks } from "./ui.js";
 import { ACT_COLOR } from "./actdetails.js";
 import { renderActDetails } from "./detailscreens.js";
+const weightFactor = () => (getUnit() === "metric" ? 1 : LB_PER_KG);   // the weight report adds up in the chosen units
 
 const H = {};
 export const initReports = (h) => Object.assign(H, h);
@@ -107,7 +109,7 @@ export function renderPbs() {
       const g = rs[0].group, gymsHere = [...new Set(rs.map((r) => r.group.gymName).filter(Boolean))];
       const pill = (g.limb ? '<span class="pill limb">Single limb</span>' : "") + (g.walk ? '<span class="pill out">Outdoors</span>' : gymsHere.length > 1 ? '<span class="pill">' + gymsHere.length + " gyms</span>" : gymsHere.length ? '<span class="pill">' + esc(gymsHere[0]) + "</span>" : "");
       const small = gymsHere.length > 1 ? gymsHere.map((n) => esc(n) + " " + rs.filter((r) => r.group.gymName === n).length).join(" · ")
-        : [...new Set(rs.map((r) => r.kind))].map((k) => PB_KINDS[k].name + " " + recordText(k, rs.find((r) => r.kind === k).v, true)).join(" · ");
+        : [...new Set(rs.map((r) => r.kind))].map((k) => PB_KINDS[k].name + " " + recordText(k, rs.find((r) => r.kind === k).v, true, getUnit())).join(" · ");
       return ['<div class="r1"><span><b>' + esc(g.name) + "</b>" + pill + '</span><span><span class="n">' + rs.length + (rs.length === 1 ? " record" : " records") + "</span> &rsaquo;</span></div><small>" + small + "</small>",
         () => { pb.open = { exerciseId: g.exerciseId, limb: g.limb }; pb.kind = "all"; pb.pick = null; H.go("pb"); }];
     });
@@ -132,7 +134,7 @@ export function renderPb() {
   const shown = pb.kind === "all" ? g.series : g.series.filter((s) => s.kind === pb.kind);
   const colorOf = (s) => (g.series.indexOf(s) ? PB_SECOND : PB_COLOR[g.cat]);
   const items = shown.map((s, j) => ({
-    values: v.slots.map((sl) => { const b = slotBest(s, sl); return b ? chartValue(s.kind, b.v) : null; }),
+    values: v.slots.map((sl) => { const b = slotBest(s, sl); return b ? chartValue(s.kind, b.v, getUnit()) : null; }),
     color: colorOf(s), side: shown.length > 1 && g.cat !== "body" && j === 1 ? "R" : "L", shared: g.cat === "body",
   }));
   const has = (sl, j) => items[j].values[v.slots.indexOf(sl)] !== null;
@@ -143,12 +145,12 @@ export function renderPb() {
   const tiles = [["all", "All", g.series.reduce((n, s) => n + s.recs.filter(inRange).length, 0), null], ...g.series.map((s) => [s.kind, PB_KINDS[s.kind].name, s.recs.filter(inRange).length, colorOf(s)])];
   const gymList = several ? sibs.map((s) => [s.gymId, s.gymName, s.series.reduce((n, x) => n + x.recs.filter(inRange).length, 0)]) : [];
   const withGym = (r) => (r.gymName ? " · " + esc(r.gymName) : "");
-  const volume = (r) => (r.kg ? " = " + kgText(r.kg, true) + " × " + r.reps : "");
+  const volume = (r) => (r.kg ? " = " + kgText(r.kg, true, getUnit()) + " × " + r.reps : "");
   let readout = "";
   if (pb.pick) {
     const s = shown[pb.pick.i], b = slotBest(s, v.slots.find((sl) => sl.key === pb.pick.key));
-    readout = '<div class="readout"><small>' + esc(periodLabel(b.d, "day")) + withGym(b) + " · New record: " + s.name + "</small><b>" + esc(recordText(s.kind, b.v)) + "</b>" + esc(volume(b)) +
-      "<small>was " + esc(recordText(s.kind, b.prev, true)) + (b.n > 1 ? " · best of " + b.n + " records this " + CHILD_WORD(v.period) : "") + "</small></div>";
+    readout = '<div class="readout"><small>' + esc(periodLabel(b.d, "day")) + withGym(b) + " · New record: " + s.name + "</small><b>" + esc(recordText(s.kind, b.v, false, getUnit())) + "</b>" + esc(volume(b)) +
+      "<small>was " + esc(recordText(s.kind, b.prev, true, getUnit())) + (b.n > 1 ? " · best of " + b.n + " records this " + CHILD_WORD(v.period) : "") + "</small></div>";
   } else readout = muted("No personal bests for this choice in this period.");
   const all = shown.flatMap((s) => s.recs.filter(inRange).map((r) => ({ ...r, s }))).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0));
   const tag = (g.limb ? '<span class="pill limb">Single limb</span>' : "") + (g.walk ? '<span class="pill out">Outdoors</span>' : g.merged ? '<span class="pill out">All gyms</span>' : g.gymName ? '<span class="pill">' + esc(g.gymName) + "</span>" : '<span class="pill out">All gyms</span>');
@@ -156,9 +158,9 @@ export function renderPb() {
     pbPeriodBar(L, v) + (several ? pbGymBar(gymList) : "") + pbTiles(tiles, pb.kind) +
     (items.some((x) => x.values.some((n) => n !== null)) ? '<div class="chartbox">' + pairChart({ slots: v.slots.map((sl) => ({ key: sl.key, short: sl.short })), items, picked: pb.pick, name: "Personal bests of " + g.name }) + "</div>" : "") + readout +
     '<div class="scroll"><div class="sub">Best now</div>' +
-    shown.map((s) => '<div class="rec"><span class="d">' + s.name + '</span><span class="v">' + esc(recordText(s.kind, s.best, true)) + "</span></div>").join("") +
+    shown.map((s) => '<div class="rec"><span class="d">' + s.name + '</span><span class="v">' + esc(recordText(s.kind, s.best, true, getUnit())) + "</span></div>").join("") +
     '<div class="sub">Records ' + ((rep.period === "all") ? "so far" : PERIOD_WORDS[rep.period]) + "<span>" + all.length + "</span></div>" +
-    (all.length ? all.map((r) => '<div class="rec"><span class="d">' + esc(periodLabel(r.d, "day")) + " · " + r.s.name + withGym(r) + '</span><span><div class="v">' + esc(recordText(r.s.kind, r.v)) + "</div><div class=\"p\">was " + esc(recordText(r.s.kind, r.prev, true)) + esc(volume(r)) + "</div></span></div>").join("") : muted("No new record in this period.")) +
+    (all.length ? all.map((r) => '<div class="rec"><span class="d">' + esc(periodLabel(r.d, "day")) + " · " + r.s.name + withGym(r) + '</span><span><div class="v">' + esc(recordText(r.s.kind, r.v, false, getUnit())) + "</div><div class=\"p\">was " + esc(recordText(r.s.kind, r.prev, true, getUnit())) + esc(volume(r)) + "</div></span></div>").join("") : muted("No new record in this period.")) +
     "</div></div>";
   L.bind(); pbPeriodWire(); if (several) pbGymWire(); pbTileWire((id) => { pb.kind = id; });
   document.querySelectorAll("svg [data-key]").forEach((el) => { el.onclick = () => { pb.pick = { key: el.dataset.key, i: Number(el.dataset.i) }; H.render(); }; });
@@ -206,7 +208,7 @@ const chosenOf = () => (rep.tab === "heart" ? rep.zones : rep.filter[rep.tab].ty
 
 function repTileRows(v) {   // [id, label, text, colour] from the whole period, whatever is chosen
   if (rep.tab === "act") return ACTIVITY_TYPES.map(([id, label]) => [id, label, String(v.data.activities.find((a) => a[0] === id)?.[2] ?? 0), ACT_COLOR[id]]);
-  if (rep.tab === "weight") return SESSION_BARS.map(([id, label]) => [id, label, compact((v.data.bySession.find((x) => x[0] === id)?.[2] ?? 0) * LB_PER_KG), ACT_COLOR[id]]);
+  if (rep.tab === "weight") return SESSION_BARS.map(([id, label]) => [id, label, compact((v.data.bySession.find((x) => x[0] === id)?.[2] ?? 0) * weightFactor()), ACT_COLOR[id]]);
   const secs = zoneSecs(v.data), all = secs.reduce((n, x) => n + x, 0);
   return ZONE_NAME.map((name, i) => [i, name, (all ? Math.round((secs[i] / all) * 100) : 0) + "%", ZONE_COLOR[i]]);
 }
@@ -239,9 +241,9 @@ export function renderReport() {
   } else if (rep.tab === "weight") {
     const ids = SESSION_BARS.filter(([id]) => !chosen.length || chosen.includes(id));
     const kgOf = (dd, id) => dd.bySession.find((x) => x[0] === id)?.[2] ?? 0;
-    chart = stackChart({ bars: v.children.map((c) => ({ key: c.key, label: c.short, values: ids.map(([id]) => kgOf(c.data, id) * LB_PER_KG), text: compact(ids.reduce((n, [id]) => n + kgOf(c.data, id), 0) * LB_PER_KG) })),
-      colors: ids.map(([id]) => ACT_COLOR[id]), picked: rep.pick, name: "Total weight in pounds per " + CHILD[v.period] });
-    card = [label, weightText(ids.reduce((n, [id]) => n + kgOf(d, id), 0))];
+    chart = stackChart({ bars: v.children.map((c) => ({ key: c.key, label: c.short, values: ids.map(([id]) => kgOf(c.data, id) * weightFactor()), text: compact(ids.reduce((n, [id]) => n + kgOf(c.data, id), 0) * weightFactor()) })),
+      colors: ids.map(([id]) => ACT_COLOR[id]), picked: rep.pick, name: "Total weight in " + (getUnit() === "metric" ? "kilograms" : "pounds") + " per " + CHILD[v.period] });
+    card = [label, weightText(ids.reduce((n, [id]) => n + kgOf(d, id), 0), getUnit())];
   } else {
     const zs = ZONE_NAME.map((_, i) => i).filter((i) => !chosen.length || chosen.includes(i));
     chart = stackChart({ bars: v.children.map((c) => { const s = zoneSecs(c.data); return { key: c.key, label: c.short, values: zs.map((i) => s[i]), text: timeTick(zs.reduce((n, i) => n + s[i], 0)) }; }),

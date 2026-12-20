@@ -166,17 +166,22 @@ export function pbBuckets(period, key, first, today) {
 const oneDp = (n) => Math.round(n * 10) / 10;
 export const LB_PER_KG = 1 / 0.45359237;
 // Weights are held in kg; shown pounds first with kilos in brackets: "100 lb (45.4 kg)".
-export const kgText = (kg, short = false) => oneDp(kg * LB_PER_KG).toLocaleString("en-GB") + " lb" + (short ? "" : " (" + oneDp(kg).toLocaleString("en-GB") + " kg)");
+// `unit` is the app's units setting (step 136): "metric" puts kilos first ("45.4 kg (100 lb)"), "imperial" pounds first; left out = pounds first (the cards on the logging screens).
+export const kgText = (kg, short = false, unit) => (unit === "metric"
+  ? oneDp(kg).toLocaleString("en-GB") + " kg" + (short ? "" : " (" + oneDp(kg * LB_PER_KG).toLocaleString("en-GB") + " lb)")
+  : oneDp(kg * LB_PER_KG).toLocaleString("en-GB") + " lb" + (short ? "" : " (" + oneDp(kg).toLocaleString("en-GB") + " kg)"));
 // A record's value as text; short leaves out the bracket.
-export function recordText(kind, v, short = false) {
-  if (kind === "weight" || kind === "total") return kgText(v, short);
+export function recordText(kind, v, short = false, unit) {
+  if (kind === "weight" || kind === "total") return kgText(v, short, unit);
   if (kind === "setreps" || kind === "sessreps") return v + (v === 1 ? " rep" : " reps");
+  if (kind === "speed" && unit === "imperial") return oneDp(v * 0.621371) + " mph" + (short ? "" : " (" + oneDp(v) + " km/h)");
+  if (kind === "dist" && unit === "imperial") return oneDp(v * 0.621371) + " mi" + (short ? "" : " (" + oneDp(v) + " km)");
   if (kind === "speed") return oneDp(v) + " km/h" + (short ? "" : " (" + oneDp(v * 0.621371) + " mph)");
   if (kind === "dist") return oneDp(v) + " km" + (short ? "" : " (" + oneDp(v * 0.621371) + " mi)");
   return Math.round(v) + " W";
 }
-// The number a chart draws: pounds for weights, otherwise the value itself.
-export const chartValue = (kind, v) => (kind === "weight" || kind === "total" ? v * LB_PER_KG : v);
+// The number a chart draws, in the chosen units: weights in kilos (metric) or pounds (imperial, and when left out), speeds and distances in miles when imperial.
+export const chartValue = (kind, v, unit) => (kind === "weight" || kind === "total" ? (unit === "metric" ? v : v * LB_PER_KG) : unit === "imperial" && (kind === "speed" || kind === "dist") ? v * 0.621371 : v);
 
 // One exercise done at several gyms as a single group for comparing: each kind's records from every gym (newest last), each marked with its gym.
 export function mergeGroups(groups) {

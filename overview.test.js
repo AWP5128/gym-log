@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { overview, kmText, miText, activityList, ACTIVITY_KINDS, OVERVIEW_PERIODS, PERIOD_WORDS } from "./overview.js";
+import { overview, kmText, miText, distText, activityList, ACTIVITY_KINDS, OVERVIEW_PERIODS, PERIOD_WORDS } from "./overview.js";
 import { REPORT_PERIODS } from "./reports.js";
 
 // Today is Wed 2026-12-02: the week is Mon 30 Nov to Sun 6 Dec and the month is December.
@@ -73,6 +73,9 @@ test("distances read as text, kilometres first", () => {
   assert.equal(kmText(45.7234), "45.7 km");
   assert.equal(miText(45.7234), "28.4 mi");
   assert.equal(kmText(0), "0 km");
+  assert.equal(distText(45.7234), "45.7 km");
+  assert.equal(distText(45.7234, "metric"), "45.7 km");
+  assert.equal(distText(45.7234, "imperial"), "28.4 mi");
 });
 
 test("the activity list is newest first, with the kind, length, distance and heart rate in words", () => {
@@ -91,6 +94,7 @@ test("the activity list is newest first, with the kind, length, distance and hea
   assert.equal(all.rows[2].detail, "Fri 27 Nov 18:00 \u00b7 45m");
   assert.deepEqual(all.rows.map((r) => r.kind), ["golf", "walking", "strength", "other"]);
   assert.deepEqual(all.counts, { all: 4, golf: 1, walking: 1, cardio: 0, strength: 1 });
+  assert.equal(activityList(db, "all", 60, "imperial").rows[1].detail, "Sat 28 Nov 09:00 \u00b7 1h 05m \u00b7 2.6 mi \u00b7 avg 112 bpm");
   assert.deepEqual(ACTIVITY_KINDS.map((k) => k[0]), ["all", "golf", "walking", "cardio", "strength"]);
 });
 
