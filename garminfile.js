@@ -96,14 +96,17 @@ export function seriesOf(textIn, field) {
 
 // Steps between startMs and endMs from the day's step readings. Each reading is the steps in one short stretch that starts at its
 // time (15 minutes on the watch); a stretch the activity only partly covers counts for the part it covers. Nothing to go on = undefined.
-export function stepsOver(points, startMs, endMs) {
+// `at` says where a reading's time sits: "start" (the default) = the stretch begins at the time, "end" = the stretch ends at the time
+// (only the probe in garmin-export.mjs tries "end", to find out which one the watch database uses).
+export function stepsOver(points, startMs, endMs, at = "start") {
   if (!points?.length || !(endMs > startMs)) return undefined;
   const gaps = points.slice(1).map((p, i) => p.t - points[i].t).filter((g) => g > 0);
   const bucket = Math.min(3600000, Math.max(60000, gaps.length ? Math.min(...gaps) : 900000));
   let n = 0;
   let any = false;
   for (const p of points) {
-    const overlap = Math.min(p.t + bucket, endMs) - Math.max(p.t, startMs);
+    const from = at === "end" ? p.t - bucket : p.t;
+    const overlap = Math.min(from + bucket, endMs) - Math.max(from, startMs);
     if (overlap > 0) { n += p.v * Math.min(1, overlap / bucket); any = true; }
   }
   return any ? Math.round(n) : undefined;
@@ -111,10 +114,11 @@ export function stepsOver(points, startMs, endMs) {
 
 // Metres climbed, from the GPS heights in order. The heights are smoothed (5 readings) and a rise only counts once it is at least
 // `min` metres above the last low point, so a wobbling reading is not added up as climbing. Fewer than two readings = undefined.
-export function climbOf(heights, min = 3) {
+// `half` is the smoothing: 2 = five readings, 0 = none (the probe in garmin-export.mjs tries the other settings).
+export function climbOf(heights, min = 3, half = 2) {
   const h = (heights ?? []).filter((v) => typeof v === "number" && Number.isFinite(v));
   if (h.length < 2) return undefined;
-  const sm = h.map((_, i) => { const w = h.slice(Math.max(0, i - 2), i + 3); return w.reduce((a, b) => a + b, 0) / w.length; });
+  const sm = h.map((_, i) => { const w = h.slice(Math.max(0, i - half), i + half + 1); return w.reduce((a, b) => a + b, 0) / w.length; });
   let ref = sm[0];
   let gain = 0;
   for (const v of sm) {

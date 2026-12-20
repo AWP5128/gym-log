@@ -91,6 +91,7 @@ test("steps over an activity: whole readings count in full, a reading it only pa
   assert.equal(stepsOver(pts, T("12:00"), T("12:30")), undefined);
   assert.equal(stepsOver([], T("10:00"), T("10:30")), undefined);
   assert.equal(stepsOver([{ t: T("10:00"), v: 80 }], T("10:00"), T("10:05")), Math.round(80 * 5 / 15));   // one reading: a 15 minute stretch is assumed
+  assert.equal(stepsOver(pts, T("10:00"), T("10:30"), "end"), stepsOver(pts, T("10:15"), T("10:45")));   // a reading that ends at its time = the same numbers one stretch later
 });
 
 test("climb adds up the real rises only: a wobble is ignored, a hill is counted, a flat or short list is nothing or undefined", () => {
@@ -100,6 +101,8 @@ test("climb adds up the real rises only: a wobble is ignored, a hill is counted,
   assert.ok(Math.abs(climbOf(hill) - 39) <= 4, "got " + climbOf(hill));
   const twice = [...hill, ...hill];
   assert.ok(Math.abs(climbOf(twice) - 78) <= 8, "got " + climbOf(twice));
+  assert.equal(climbOf([100, 100.5, 100, 100.5, 100, 100.5], 0, 0) > climbOf([100, 100.5, 100, 100.5, 100, 100.5]), true);   // no smoothing and no minimum counts every wobble
+  assert.equal(climbOf(hill, 3, 2), climbOf(hill));
   assert.equal(climbOf([100]), undefined);
   assert.equal(climbOf([]), undefined);
   assert.equal(climbOf([100, NaN, null, 104, 110]), climbOf([100, 104, 110]));

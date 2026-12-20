@@ -3,6 +3,7 @@
 //   node garmin-export.mjs --since 2026-11-15    only since that day
 //   node garmin-export.mjs --out other-name.json (keep the name starting gym-log-: git then ignores it)
 //   node garmin-export.mjs --dry                 writes NO file: lists each activity with its steps and climb so you can check them against Garmin Connect
+//   node garmin-export.mjs --probe 2026-11-11   writes NO file: for each activity that day prints the raw step readings and height figures (no places) so the steps and climb formulas can be checked
 //   node garmin-export.mjs --no-extras           skip the steps and climb (faster; the file then has heart rate only)
 // Steps and climb (step 131) come from two more tables of the same database: StepsIntraday (steps through the day) and ActivityGPS (heights).
 // Only the two totals go in the file, never the route.
@@ -10,7 +11,7 @@
 // The file holds heart-rate data: do not commit it, share it or put it anywhere public. Import it in the app (Backup > Import Garmin file).
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { parseInflux, makeFile, seriesOf, withExtras } from "./garminfile.js";
+import { parseInflux, makeFile, seriesOf, withExtras, stepsOver, climbOf } from "./garminfile.js";
 
 const args = process.argv.slice(2);
 const opt = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -19,9 +20,12 @@ const out = opt("--out") ?? `gym-log-garmin-${new Date().toISOString().slice(0, 
 if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) { console.log("--since must look like 2026-11-15"); process.exit(1); }
 if (!out.startsWith("gym-log-")) { console.log("The file name must start with gym-log- (so git ignores it)."); process.exit(1); }
 
+const probe = opt("--probe");
 const dry = args.includes("--dry");
 const extras = !args.includes("--no-extras");
-const question = `SELECT * FROM "ActivitySummary" WHERE time >= '${since}T00:00:00Z'`;
+if (probe !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(probe)) { console.log("--probe must look like 2026-11-11"); process.exit(1); }
+const from = probe ?? since;
+const question = `SELECT * FROM "ActivitySummary" WHERE time >= '${from}T00:00:00Z'` + (probe ? ` AND time < '${new Date(Date.parse(probe) + 86400000).toISOString().slice(0, 10)}T00:00:00Z'` : "");
 const ask = (q) => spawnSync("docker", ["exec", "influxdb", "influx", "-database", "GarminStats", "-precision", "rfc3339", "-format", "json", "-execute", q],
   { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 const r = ask(question);
@@ -33,6 +37,32 @@ if (r.error || r.status !== 0) {
 const got = parseInflux(r.stdout);
 if (got.error) { console.log(got.error); process.exit(1); }
 let activities = got.activities;
+if (probe) {
+  // What the watch database really holds around each activity of that day, to check the formulas against Garmin Connect. Heights and
+  // step counts only: no latitude, longitude or heart rate is printed, so the output is safe to paste into the chat.
+  const iso = (t) => new Date(t).toISOString();
+  for (const a of activities) {
+    const t0 = Date.parse(a.start), t1 = t0 + (a.durationS ?? 0) * 1000;
+    console.log(`\n== ${a.type} ${a.name ?? ""}  start ${iso(t0)}  length ${Math.round(a.durationS ?? 0)} s  distance ${Math.round(a.distanceM ?? 0)} m`);
+    const st = seriesOf(ask(`SELECT "StepsCount" FROM "StepsIntraday" WHERE time >= '${iso(t0 - 3600000)}' AND time <= '${iso(t1 + 3600000)}'`).stdout, "StepsCount");
+    if (st.error) console.log("steps: " + st.error);
+    else {
+      console.log(`step readings (${st.points.length}), time = value:`);
+      console.log(st.points.map((p) => iso(p.t).slice(11, 19) + "=" + p.v).join("  "));
+      console.log(`steps if a reading is the stretch AFTER its time: ${stepsOver(st.points, t0, t1)}   BEFORE its time: ${stepsOver(st.points, t0, t1, "end")}`);
+    }
+    const gp = seriesOf(ask(`SELECT "Altitude" FROM "ActivityGPS" WHERE time >= '${iso(t0)}' AND time <= '${iso(t1)}'`).stdout, "Altitude");
+    if (gp.error) console.log("heights: " + gp.error);
+    else if (gp.points.length) {
+      const hs = gp.points.map((p) => p.v), gaps = gp.points.slice(1).map((p, i) => Math.round((p.t - gp.points[i].t) / 1000));
+      console.log(`heights: ${hs.length} readings, lowest ${Math.min(...hs).toFixed(1)} m, highest ${Math.max(...hs).toFixed(1)} m, seconds between readings: ${Math.min(...gaps)} to ${Math.max(...gaps)}`);
+      console.log("climb by smoothing (readings) and smallest rise counted (m):");
+      for (const half of [0, 1, 2]) console.log(`  smoothing ${half * 2 + 1}: ` + [0, 0.5, 1, 2, 3].map((m) => `${m} m -> ${climbOf(hs, m, half)}`).join("   "));
+      console.log("first heights: " + hs.slice(0, 12).map((v) => v.toFixed(1)).join(" "));
+    } else console.log("heights: none");
+  }
+  process.exit(0);
+}
 if (extras) {
   // the steps of the hour before (a step reading covers the stretch after its time) up to the end, and the heights during the activity
   const iso = (t) => new Date(t).toISOString();
