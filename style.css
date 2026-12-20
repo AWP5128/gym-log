@@ -387,3 +387,59 @@ button.cxli.boxed { border: 1px solid var(--line); border-radius: 8px; }
 .tick { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--line); display: inline-grid; place-items: center; margin-right: 10px; font-size: 0.8rem; vertical-align: middle; }
 .tick.on { background: var(--now); border-color: var(--now); color: #fff; }
 button.go.bad { background: var(--bad); border-color: var(--bad); color: #fff; }
+
+/* Activities details (step 132) */
+.dtunit { margin-left: auto; display: flex; }
+.dtunit button { margin: 0; width: auto; padding: 5px 10px; font-size: 0.8rem; border-radius: 0; }
+.dtunit button:first-child { border-radius: 9px 0 0 9px; }
+.dtunit button:last-child { border-radius: 0 9px 9px 0; }
+.dtunit button.on, .dtchips button.on, .dttile.on, .dtsub a.on { background: var(--blue-soft); border-color: var(--blue); color: var(--blue-ink); }
+.det button { margin: 0; width: auto; }
+.dtchips { display: flex; gap: 5px; margin-top: 8px; }
+.dtchips button { flex: 1; min-width: 0; padding: 8px 2px; font-size: 0.85rem; font-weight: 600; border-radius: 10px; }
+.dtchips.sm button { padding: 6px 2px; font-size: 0.8rem; }
+.dtchips button.on { border-width: 2px; }
+.dttiles { display: grid; gap: 4px; margin-top: 6px; }
+.dttile { padding: 5px 1px; border-radius: 12px; text-align: center; line-height: 1.2; min-width: 0; overflow: hidden; color: var(--ink); }
+.dttile b { display: block; font-size: 0.95rem; white-space: nowrap; }
+.dttile span { display: block; font-size: 0.64rem; color: var(--sub); white-space: nowrap; }
+.dttile em { display: block; font-style: normal; font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
+.dttile.on { border-width: 2px; }
+.dttile.off { cursor: default; }
+.dtup { color: var(--green); }
+.dtdn { color: var(--bad); }
+.dtfl { color: var(--sub); }
+.dtcap { margin-top: 3px; text-align: center; font-size: 0.7rem; color: var(--sub); }
+.dtcap b { color: var(--ink); }
+.dtsub { display: flex; gap: 14px; margin-top: 8px; font-size: 0.85rem; }
+.dtsub a { color: var(--sub); cursor: pointer; padding-bottom: 2px; border-bottom: 2px solid transparent; background: none; }
+.dtsub a.on { color: var(--blue-ink); font-weight: 700; border-bottom-color: var(--blue); }
+.dtsub span { margin-left: auto; color: var(--sub); }
+.dtday { margin: 12px 0 4px; font-size: 0.75rem; font-weight: 700; color: var(--sub); text-transform: uppercase; }
+.dtitem { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; margin-top: 6px; }
+.dtr1 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.dtr1 b { font-size: 1.05rem; white-space: nowrap; }
+.dtnm { font-weight: 700; }
+.dtnm i, .dttbl i, .dthead i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; }
+.dtitem small { display: block; color: var(--sub); font-size: 0.8rem; margin-top: 2px; }
+.dttbl { width: 100%; border-collapse: collapse; table-layout: fixed; margin-top: 8px; }
+.dttbl th { color: var(--sub); font-weight: 400; font-size: 0.75rem; text-align: right; padding: 4px 2px; }
+.dttbl td { padding: 9px 2px; border-top: 1px solid var(--line); text-align: right; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dttbl td:first-child, .dttbl th:first-child { text-align: left; }
+.dttbl tr.clk { cursor: pointer; }
+.dttbl em { font-style: normal; font-weight: 700; }
+.dtchev { color: var(--sub); }
+.dthead { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.dthead button { padding: 6px 10px; font-size: 0.85rem; border-radius: 10px; }
+.dthead span { margin-left: auto; color: var(--sub); font-size: 0.8rem; }
+.dtread { margin-top: 8px; font-size: 0.82rem; color: var(--sub); min-height: 20px; }
+.dtread b { color: var(--ink); }
+.dtchart { margin-top: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
+.dtchart text { fill: var(--sub); font-size: 10px; font-family: system-ui, sans-serif; }
+.dtchart .dtvl { fill: var(--ink); font-weight: 700; }
+.dtgl { stroke: var(--line); stroke-width: 1; }
+.dtchart rect[data-d] { cursor: pointer; }
+.dtnote { margin-top: 6px; font-size: 0.78rem; color: var(--sub); }
+.dtpace { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.dtpace small { color: var(--sub); font-weight: 400; }
+.det .repnav button { width: 56px; padding: 6px 0; font-size: 1.6rem; }

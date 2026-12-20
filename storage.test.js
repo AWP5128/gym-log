@@ -26,6 +26,7 @@ test("the storage names never change", () => {
     unreadable: "gymlog.unreadable",
     theme: "gymlog.theme",
     period: "gymlog.period",
+    detUnit: "gymlog.detUnit",
   });
 });
 

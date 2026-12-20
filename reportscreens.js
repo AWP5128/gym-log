@@ -7,6 +7,8 @@ import { PERIOD_WORDS } from "./overview.js";
 import { stackChart, pairChart, compact } from "./charts.js";
 import { pbGroups, pbRecords, pbFirstDay, pbBuckets, mergeGroups, slotBest, recordText, chartValue, kgText, PB_CATS, PB_KINDS } from "./pbs.js";
 import { $, esc, optionsHtml, selectHtml, muted, subHead, wire, blocks } from "./ui.js";
+import { ACT_COLOR } from "./actdetails.js";
+import { renderActDetails } from "./detailscreens.js";
 
 const H = {};
 export const initReports = (h) => Object.assign(H, h);
@@ -166,7 +168,6 @@ export function renderPb() {
 // Reports opens a list of reports (Activities, Weight, Heart rate); each is one screen for one period at a time. Arrows step to the next or
 // earlier period, the chips change the kind of period, tapping a bar zooms into that smaller period (a month by week, a week by day), and
 // the Filter button opens the filters that report has (type, muscle, gym). Each report keeps its own filter. reports.js does the sums.
-const ACT_COLOR = { legs: "var(--viz-1)", arms: "var(--viz-2)", abs: "var(--viz-3)", cardio: "var(--viz-4)", golf: "var(--viz-5)", walking: "var(--viz-6)" };   // the one chart palette in style.css
 const ZONE_COLOR = ["var(--viz-neutral)", "var(--zone-1)", "var(--zone-2)", "var(--zone-3)", "var(--zone-4)", "var(--zone-5)"];   // below zone 1, then zones 1 to 5 (one blue; the harder the zone the stronger against the background)
 const SESSION_BARS = [["legs", "Legs"], ["arms", "Arms"], ["abs", "Abs"]];
 // The reports: id and name.
@@ -280,6 +281,7 @@ export function renderReport() {
 
 // The screen behind a report's summary card. Gym, muscle group and other filters will live here; not designed yet.
 export function renderRepDet() {
+  if (rep.tab === "act") return renderActDetails({ H, rep, usePeriod });   // step 132: the sessions behind the Activities summary
   const title = REPORTS.find((r) => r[0] === rep.tab)[1];
   const when = rep.pick ? periodLabel(rep.pick, CHILD[rep.period] ?? rep.period) : periodLabel(rep.key, rep.period);
   H.app.innerHTML = subHead(title + " details", "Reports") + '<div class="note mt8">' + esc(when) + "</div>" +
