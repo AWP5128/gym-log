@@ -25,7 +25,7 @@ const NAME = { count: "Sessions", time: "Time", km: "Distance", steps: "Steps", 
 // short figures for the tiles
 const k = (v) => (v >= 100000 ? Math.round(v / 1000) + "k" : v >= 10000 ? Math.round(v / 100) / 10 + "k" : v >= 1000 ? Math.round(v / 100) / 10 + "k" : String(Math.round(v)));
 const TILE = { count: (v) => String(Math.round(v)), time: (v) => (v >= 3000 ? Math.round(v / 60) + "h" : hm(v)), km: (v) => k(Math.round((imp() ? v * MI : v) * 10) / 10), steps: k, climb: (v) => k(imp() ? v * FT : v) };
-const TILE_LABEL = () => ({ count: "sessions", time: "time", km: imp() ? "mi" : "km", steps: "steps", climb: (imp() ? "ft" : "m") + " climb" });
+const TILE_LABEL = () => ({ count: "sessions", time: "time", km: imp() ? "mi" : "km", steps: "est. steps", climb: (imp() ? "ft" : "m") + " climb" });   // steps are an estimate: the watch gives 15 minute readings, a few percent under Garmin Connect
 
 // ---------- the vertical column chart: axis with faint lines, tap a bar to read its value ----------
 function axisFor(m, max) {
