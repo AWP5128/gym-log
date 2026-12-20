@@ -112,10 +112,11 @@ export function stepsOver(points, startMs, endMs, at = "start") {
   return any ? Math.round(n) : undefined;
 }
 
-// Metres climbed, from the GPS heights in order. The heights are smoothed (5 readings) and a rise only counts once it is at least
-// `min` metres above the last low point, so a wobbling reading is not added up as climbing. Fewer than two readings = undefined.
-// `half` is the smoothing: 2 = five readings, 0 = none (the probe in garmin-export.mjs tries the other settings).
-export function climbOf(heights, min = 3, half = 2) {
+// Metres climbed, from the GPS heights in order. The heights are smoothed (3 readings) and a rise only counts once it is at least
+// `min` (1) metre above the last low point, so a wobbling reading is not added up as climbing. These two settings came closest to
+// Garmin Connect on a walk (18 m against 19 m) and a round of golf (99 m against 102 m), checked with the probe on 20 Dec. Fewer than two readings = undefined.
+// `half` is the smoothing: 1 = three readings, 2 = five, 0 = none (the probe in garmin-export.mjs tries them all).
+export function climbOf(heights, min = 1, half = 1) {
   const h = (heights ?? []).filter((v) => typeof v === "number" && Number.isFinite(v));
   if (h.length < 2) return undefined;
   const sm = h.map((_, i) => { const w = h.slice(Math.max(0, i - half), i + half + 1); return w.reduce((a, b) => a + b, 0) / w.length; });

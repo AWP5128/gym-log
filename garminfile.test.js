@@ -102,7 +102,8 @@ test("climb adds up the real rises only: a wobble is ignored, a hill is counted,
   const twice = [...hill, ...hill];
   assert.ok(Math.abs(climbOf(twice) - 78) <= 8, "got " + climbOf(twice));
   assert.equal(climbOf([100, 100.5, 100, 100.5, 100, 100.5], 0, 0) > climbOf([100, 100.5, 100, 100.5, 100, 100.5]), true);   // no smoothing and no minimum counts every wobble
-  assert.equal(climbOf(hill, 3, 2), climbOf(hill));
+  assert.equal(climbOf(hill, 1, 1), climbOf(hill));                    // the settings in use: 1 m and three readings
+  assert.ok(climbOf(hill, 3, 2) <= climbOf(hill));                     // the older, stricter settings never count more
   assert.equal(climbOf([100]), undefined);
   assert.equal(climbOf([]), undefined);
   assert.equal(climbOf([100, NaN, null, 104, 110]), climbOf([100, 104, 110]));
