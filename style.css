@@ -350,6 +350,7 @@ button.go.fin { background: var(--go); border-color: var(--go); }
 button.go.off { opacity: 0.45; }
 .cxrow { display: flex; gap: 8px; margin-top: 8px; }
 .cxrow button { flex: 1; padding: 10px 4px; font-size: 0.95rem; }
+.cxrow + button.go { margin-top: 18px; }   /* room between + Add exercise and Save circuit (step 137) */
 .cxrow.four button { font-size: 0.8rem; padding: 10px 2px; }
 button.bad { color: var(--bad); }
 .cxfin { text-align: center; font-weight: 700; color: var(--green); padding: 10px; }

@@ -314,6 +314,8 @@ export function renderCircuitSetup() {
       ? '<div class="cxconfirm">Delete this circuit? Sets already logged are kept.<div class="cxrow">' + btn("noDel", "Keep it") + btn("yesDel", "Delete circuit", "go bad") + "</div></div>"
       : '<div class="cxrow">' + btn("add", "+ Add exercise") + (d.id ? btn("del", "Delete circuit", "bad") : "") + "</div>" + btn("save", "Save circuit", "go")) +
     sheetHtml();
+  const back = document.getElementById("back");
+  if (back) back.onclick = () => { D.sel = null; D.picker = null; D.ticks = []; D.confirmDelete = false; D.error = ""; H.go(D.from); };   // Back without saving (it did nothing before step 137)
   const name = document.getElementById("cxName");
   name.oninput = () => { d.name = name.value; };
   document.querySelectorAll(".cxper input").forEach((inp) => { inp.onchange = () => { d.exercises[D.sel].reps[+inp.dataset.r] = Math.max(1, Math.round(+inp.value) || 1); H.render(); }; });
