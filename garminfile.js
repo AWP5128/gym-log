@@ -2,9 +2,11 @@
 // writes ONE file; the app reads that file (Backup > Import Garmin file). Pure, so it is tested. The file holds heart-rate data:
 // its name starts gym-log- so git ignores it, and it must never be committed or shared.
 //
-//   { format: "gym-log-garmin", version: 1, exported: ISO, activities: [ activity ] }
+//   { format: "gym-log-garmin", version: 1, exported: ISO, activities: [ activity ], days?: [ day ] }
 //   activity = { id, type, name, start (ISO UTC), durationS, distanceM, avgHr, maxHr, calories, zones: [z1..z5 seconds],
 //                steps, climbM, movingS, location }   (the last four are optional: step 131; older files simply do not have them)
+//   day      = { day (YYYY-MM-DD), steps, distanceM, floors, activeKcal, intensityMin, restingHr, hrv, endurance }   (step 138: one line per day of the
+//              watch's daily totals; every figure is optional and left out when the watch database has none; "days" is left out when there are none)
 export const FILE_FORMAT = "gym-log-garmin";
 export const FILE_VERSION = 1;
 
@@ -46,7 +48,8 @@ export function parseInflux(text) {
   return { activities: activities.sort((a, b) => (a.start < b.start ? -1 : 1)), skipped };
 }
 
-export const makeFile = (activities, now = new Date()) => JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, exported: now.toISOString(), activities }, null, 1);
+export const makeFile = (activities, now = new Date(), days = []) =>
+  JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, exported: now.toISOString(), activities, ...(days.length ? { days } : {}) }, null, 1);
 
 // The app reads the file: { activities } or { error } in plain words. Anything that is not a valid activity is counted, not guessed at.
 export function readFile(text) {
@@ -57,6 +60,11 @@ export function readFile(text) {
   if (!Array.isArray(j.activities)) return { error: "That Garmin file has no list of activities." };
   const activities = [];
   let rejected = 0;
+  const days = [];
+  for (const d of Array.isArray(j.days) ? j.days : []) {
+    const one = dayOf(d);
+    if (one) days.push(one); else rejected++;
+  }
   for (const a of j.activities) {
     const ok = a && typeof a === "object" && typeof a.type === "string" && a.type !== "" && typeof a.start === "string" && Number.isFinite(Date.parse(a.start));
     if (!ok) { rejected++; continue; }
@@ -67,7 +75,101 @@ export function readFile(text) {
       steps: num(a.steps), climbM: num(a.climbM), movingS: num(a.movingS), location: str(a.location),
     }));
   }
-  return { activities, rejected };
+  return { activities, rejected, days: days.sort((a, b) => (a.day < b.day ? -1 : 1)) };
+}
+
+// ---------- Daily totals (step 138). One line per day: the watch's own day totals and readings, for the Daily report. ----------
+export const DAY_FIELDS = ["steps", "distanceM", "floors", "activeKcal", "intensityMin", "restingHr", "hrv", "endurance"];
+const isDay = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d));
+// A day line from the file (or null): the day and the figures that are real numbers (never below zero, a rate above zero).
+export function dayOf(d) {
+  if (!d || typeof d !== "object" || !isDay(d.day)) return null;
+  const pos = (v) => { const n = num(v); return n !== undefined && n >= 0 ? n : undefined; };
+  const one = clean({ day: d.day, steps: pos(d.steps), distanceM: pos(d.distanceM), floors: pos(d.floors), activeKcal: pos(d.activeKcal),
+    intensityMin: pos(d.intensityMin), restingHr: pos(d.restingHr), hrv: pos(d.hrv), endurance: pos(d.endurance) });
+  return DAY_FIELDS.some((f) => one[f] !== undefined) ? one : null;
+}
+
+// What the database calls each figure: [measurement, [field names it may have, best first]]. The script asks the database which fields exist
+// (SHOW FIELD KEYS) and takes the first match, so a name that is not there is left out instead of breaking the export.
+export const DAY_SOURCES = {
+  steps: ["DailyStats", ["totalSteps"]], distanceM: ["DailyStats", ["totalDistanceMeters"]], floors: ["DailyStats", ["floorsAscended"]],
+  activeKcal: ["DailyStats", ["activeKilocalories"]], restingHr: ["DailyStats", ["restingHeartRate"]],
+  moderate: ["DailyStats", ["moderateIntensityMinutes"]], vigorous: ["DailyStats", ["vigorousIntensityMinutes"]],
+  hrv: ["SleepSummary", ["avgOvernightHrv", "averageOvernightHrv", "overnightHrv", "lastNightAvg", "avgHrv"]],
+  endurance: [null, ["enduranceScore", "overallScore"]],      // null: any measurement that has such a field
+};
+const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+
+// The text of `SHOW FIELD KEYS` (-format json) -> { DailyStats: ["totalSteps", ...], ... } or { error }.
+export function parseFieldKeys(text) {
+  let j;
+  try { j = JSON.parse(text); } catch { return { error: "The database answer was not readable (not JSON)." }; }
+  const res = j?.results?.[0];
+  if (j?.error || res?.error) return { error: "The database refused the question: " + String(j?.error ?? res.error).slice(0, 120) };
+  const keys = {};
+  for (const s of res?.series ?? []) {
+    const fi = (s.columns ?? []).indexOf("fieldKey");
+    if (fi >= 0) keys[s.name] = (s.values ?? []).map((v) => v[fi]).filter((f) => typeof f === "string");
+  }
+  return keys;
+}
+
+// Which measurement and field holds each figure: { steps: { measurement, field }, ... } with only the ones found. A field is found by its name
+// ignoring capitals, spaces and underscores. HRV may be any "hrv" field of SleepSummary; the endurance score any "enduranceScore" field anywhere.
+export function findDayFields(keys) {
+  const found = {};
+  for (const [name, [measurement, candidates]] of Object.entries(DAY_SOURCES)) {
+    const places = measurement ? [measurement] : Object.keys(keys);
+    for (const m of places) {
+      const have = keys[m] ?? [];
+      const f = candidates.map((c) => have.find((h) => norm(h) === norm(c))).find(Boolean) ?? (name === "hrv" ? have.find((h) => norm(h).includes("hrv") && /avg|average|overnight|mean/.test(norm(h))) : undefined);
+      if (f) { found[name] = { measurement: m, field: f }; break; }
+    }
+  }
+  return found;
+}
+
+// The answer to `select <fields> from <measurement> where time >= ...` -> [{ day, [field]: value }] by the date of the reading's time.
+export function dayRowsOf(text, fields) {
+  let j;
+  try { j = JSON.parse(text); } catch { return { error: "The database answer was not readable (not JSON)." }; }
+  const res = j?.results?.[0];
+  if (j?.error || res?.error) return { error: "The database refused the question: " + String(j?.error ?? res.error).slice(0, 120) };
+  const series = res?.series?.[0];
+  if (!series) return { rows: [] };
+  const cols = series.columns.map((c) => c.toLowerCase());
+  const ti = cols.indexOf("time");
+  if (ti < 0) return { error: "The answer has no time column." };
+  const rows = [];
+  for (const row of series.values ?? []) {
+    const t = when(row[ti]);
+    if (!t) continue;
+    const out = { day: t.slice(0, 10) };
+    for (const f of fields) { const v = row[cols.indexOf(f.toLowerCase())]; if (typeof v === "number" && Number.isFinite(v)) out[f] = v; }
+    rows.push(out);
+  }
+  return { rows };
+}
+
+// All the figures of each day from the answers about each measurement: parts = [{ name (a key of DAY_SOURCES), field, rows (dayRowsOf) }].
+// Intensity minutes follow Garmin's rule: moderate minutes plus vigorous minutes counted twice. Days with no figure at all are left out.
+// When a day has several readings the last one counts.
+export function buildDays(parts) {
+  const by = new Map();
+  for (const p of parts) {
+    for (const r of p.rows) {
+      if (r[p.field] === undefined) continue;
+      by.set(r.day, { ...(by.get(r.day) ?? {}), [p.name]: r[p.field] });
+    }
+  }
+  const days = [];
+  for (const [day, v] of [...by].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const intensityMin = v.moderate !== undefined || v.vigorous !== undefined ? (v.moderate ?? 0) + 2 * (v.vigorous ?? 0) : undefined;
+    const one = dayOf({ day, ...v, intensityMin });
+    if (one) days.push(one);
+  }
+  return days;
 }
 
 // ---------- Steps and climb (step 131). The laptop script asks the watch database for the steps and the GPS heights of each activity;

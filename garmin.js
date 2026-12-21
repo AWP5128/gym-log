@@ -160,6 +160,22 @@ export function importActivities(db0, personId, proposals, { random = cryptoRand
   return { ...db, tables: { ...db.tables, exercise, exercise_type } };
 }
 
+// Step 138: the daily totals from the file, one garmin_day row per person per day. Saving a day again keeps the figures the new line
+// does not have (an older file may lack HRV) and replaces the ones it does. Returns { db, added, changed }.
+export function importDays(db0, personId, days) {
+  let db = db0, added = 0, changed = 0;
+  for (const d of days) {
+    const id = personId + ":day:" + d.day;
+    const old = rowsOf(db, "garmin_day").find((x) => x.id === id);
+    const row = { ...old, ...d, id, personId };
+    if (old && DAY_KEYS.every((k) => old[k] === row[k])) continue;
+    db = putRow(db, "garmin_day", row);
+    if (old) changed++; else added++;
+  }
+  return { db, added, changed };
+}
+const DAY_KEYS = ["steps", "distanceM", "floors", "activeKcal", "intensityMin", "restingHr", "hrv", "endurance"];
+
 function outdoorRows(db0, personId, a, random) {
   let db = db0;
   let gym = rowsOf(db, "gym").find((g) => g.outdoors);
@@ -208,9 +224,12 @@ export const whenText = (iso) => { const p = parts(iso, { weekday: "short", day:
 // last saved on this phone (lastImportIso, kept on the phone only). Lines of plain text.
 export function garminStatus(db, personId, lastImportIso) {
   const mine = rowsOf(db, "garmin_activity").filter((g) => g.personId === personId && g.start);
-  if (!mine.length) return ["No Garmin activities saved yet."];
+  const days = rowsOf(db, "garmin_day").filter((d) => d.personId === personId).length;
+  const dayLine = days ? [days + (days === 1 ? " day" : " days") + " of daily totals saved."] : [];
+  if (!mine.length) return ["No Garmin activities saved yet.", ...dayLine];
   const newest = mine.reduce((a, g) => (ms(g.start) > ms(a) ? g.start : a), mine[0].start);
   const lines = [mine.length + (mine.length === 1 ? " activity" : " activities") + " saved. Newest: " + whenText(newest) + "."];
+  lines.push(...dayLine);
   if (lastImportIso) lines.push("Last import saved on this phone: " + whenText(lastImportIso) + ".");
   return lines;
 }

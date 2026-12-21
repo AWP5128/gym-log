@@ -48,6 +48,8 @@
 //     garmin_activity { id (person:garmin:activityId), personId, garminId, activityType, name, start, end, durationS, distanceM,
 //                       avgHr, maxHr, calories, zone1S..zone5S (seconds in each heart-rate zone), steps, climbM (metres climbed), movingS, location (step 131), workoutId, workoutTypeId, workoutExerciseId }
 //                     the three links are blank until a session is matched to a workout; workoutId is what reports add up by
+//     garmin_day { id (person:day:YYYY-MM-DD), personId, day (YYYY-MM-DD), steps, distanceM, floors, activeKcal, intensityMin, restingHr, hrv, endurance }
+//                     the watch's totals for one day (step 138), for the Daily report; every figure may be blank
 //
 // Not carried over (they are about today, not history): the running workout timer, the done-today list and
 // the chosen session. Total weight, bests and times per machine are calculated, never stored.
@@ -62,7 +64,7 @@ export const SCHEMA_VERSION = 4;
 export const OUTDOOR_TYPES = [{ id: "golf", label: "Golf" }, { id: "walking", label: "Walking" }];
 export const TABLES = [
   "person", "gym", "gym_member", "gym_equipment", "equipment_type", "exercise_type", "exercise",
-  "personal_setup", "circuit", "circuit_exercise", "circuit_run", "workout", "workout_type", "workout_exercise", "logged_set", "garmin_activity",
+  "personal_setup", "circuit", "circuit_exercise", "circuit_run", "workout", "workout_type", "workout_exercise", "logged_set", "garmin_activity", "garmin_day",
 ];
 
 // Exercises that also appear under another session's list (pull-ups are filed under arms and done alongside legs day).

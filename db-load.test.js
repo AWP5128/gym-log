@@ -62,6 +62,15 @@ test("the rich data loads and reads back identical", async () => {
   assert.deepEqual(compareTables(v4, await readTables(db)), []);
 });
 
+test("a day of watch totals loads and reads back identical, with blank figures kept blank", async () => {
+  const v4 = richV4();
+  v4.tables.garmin_day.push({ id: "awp:day:2026-12-01", personId: "awp", day: "2026-12-01", steps: 4200, distanceM: 3100.5, floors: 12, activeKcal: 250, intensityMin: 30, restingHr: 52, hrv: 58.2, endurance: 7100 },
+    { id: "awp:day:2026-12-02", personId: "awp", day: "2026-12-02", steps: 6000 });
+  const db = await freshDb();
+  await loadTables(db, v4);
+  assert.deepEqual(compareTables(v4, await readTables(db)), []);
+});
+
 test("an outdoors place (golf and walks) and its garmin row load and read back identical", async () => {
   const v4 = richV4();
   v4.tables.gym.push({ id: "g-outdoors", name: "Outdoors", units: {}, outdoors: true });

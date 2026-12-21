@@ -33,11 +33,12 @@ const COLS = {
     steps: "i", climbM: "n", movingS: "n", location: "t",
     workoutId: "t", workoutTypeId: "t", workoutExerciseId: "t",
   },
+  garmin_day: { id: "t", personId: "t", day: "d", steps: "i", distanceM: "n", floors: "n", activeKcal: "n", intensityMin: "n", restingHr: "n", hrv: "n", endurance: "n" },
 };
 // parents before children
 export const LOAD_ORDER = [
   "equipment_type", "exercise_type", "exercise", "person", "gym", "gym_member", "gym_equipment", "personal_setup",
-  "circuit", "circuit_exercise", "circuit_run", "workout", "workout_type", "workout_exercise", "logged_set", "garmin_activity",
+  "circuit", "circuit_exercise", "circuit_run", "workout", "workout_type", "workout_exercise", "logged_set", "garmin_activity", "garmin_day",
 ];
 export const snake = (k) => k.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
 const camel = (k) => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());

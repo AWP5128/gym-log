@@ -10,7 +10,7 @@ import { SYNC } from "./config.js";
 import { describeSync } from "./syncglue.js";
 import { makeAuth, loadClient } from "./auth.js";
 import { readFile } from "./garminfile.js";
-import { dedupe, matchActivities, importActivities, garminStatus, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
+import { dedupe, matchActivities, importActivities, importDays, garminStatus, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
 import { saveGym } from "./gymscreens.js";
 import { $, esc, box, muted, subHead, wire, sendFile, blocks } from "./ui.js";
 
@@ -76,7 +76,7 @@ async function importFile(ev) {
 
 // ---------- Garmin import (step 80) ----------
 // The chosen file is matched to the logged workouts and shown as a list; nothing is saved until "Save". gar.rows: { p, choice }.
-let gar = { rows: [], dropped: 0 };
+let gar = { rows: [], dropped: 0, days: [] };
 
 async function chooseGarmin(ev) {
   const file = ev.target.files?.[0];
@@ -88,9 +88,9 @@ async function chooseGarmin(ev) {
   const r = readFile(text);
   if (r.error) { backupMsg = r.error; return H.render(); }
   const { kept, dropped } = dedupe(r.activities);
-  if (!kept.length) { backupMsg = "That Garmin file has no activities."; return H.render(); }
+  if (!kept.length && !r.days.length) { backupMsg = "That Garmin file has no activities."; return H.render(); }
   const proposals = matchActivities(kept, H.db(), H.curPerson()).sort((a, b) => (a.act.start < b.act.start ? 1 : -1));
-  gar = { rows: proposals.map((p) => ({ p, choice: defaultChoice(p) })), dropped: dropped.length + r.rejected };
+  gar = { rows: proposals.map((p) => ({ p, choice: defaultChoice(p) })), dropped: dropped.length + r.rejected, days: r.days };
   H.go("garmin");
 }
 
@@ -98,6 +98,8 @@ export function renderGarmin() {
   const L = blocks();
   const todo = gar.rows.filter((r) => r.p.status !== "have");
   const saving = accepted(gar.rows).length;
+  const nDays = gar.days.length;
+  const dayText = nDays + (nDays === 1 ? " day" : " days");
   const look = (r) => {
     const d = describe(r.p, H.db());
     return "<b>" + esc(d.title) + "</b><small>" + esc(d.detail) + "</small><small>" +
@@ -105,20 +107,22 @@ export function renderGarmin() {
   };
   H.app.innerHTML =
     subHead("Garmin activities", "Back without saving") +
-    muted(gar.rows.length + " in the file. " + (gar.rows.length - todo.length) + " already saved." +
+    muted(gar.rows.length + " in the file. " + (gar.rows.length - todo.length) + " already saved." + (nDays ? " Also " + dayText + " of daily totals (steps, floors, heart rate...)." : "") +
       (gar.dropped ? " " + gar.dropped + " repeated or unreadable left out." : "") + " Nothing is saved until you tap Save.", "small") +
     L.items("garRows", todo.map((r) => [look(r), () => { if (canChange(r.p)) { r.choice = nextChoice(r.p, r.choice); H.render(); } }])) +
-    '<button class="primary" id="garSave"' + (saving ? "" : " disabled") + ">Save " + saving + (saving === 1 ? " activity" : " activities") + "</button>";
+    '<button class="primary" id="garSave"' + (saving || nDays ? "" : " disabled") + ">Save " + saving + (saving === 1 ? " activity" : " activities") + (nDays ? " and " + dayText : "") + "</button>";
   L.bind();
   wire({
     back: H.goBack,
     garSave: () => {
       const n = saving;
       const upd = accepted(gar.rows).filter((p) => p.status === "update").length;
-      H.saveDb(importActivities(H.db(), H.curPerson(), accepted(gar.rows)));
-      gar = { rows: [], dropped: 0 };
+      const withDays = importDays(importActivities(H.db(), H.curPerson(), accepted(gar.rows)), H.curPerson(), gar.days);
+      H.saveDb(withDays.db);
+      const dn = withDays.added + withDays.changed;
+      gar = { rows: [], dropped: 0, days: [] };
       save(KEY.lastGarmin, new Date().toISOString());
-      backupMsg = "Saved " + n + (n === 1 ? " Garmin activity" : " Garmin activities") + (upd ? " (" + upd + " already saved, with new details added)." : ".") + " Your own workout times, distances and watts were not changed.";
+      backupMsg = "Saved " + n + (n === 1 ? " Garmin activity" : " Garmin activities") + (dn ? " and " + dn + (dn === 1 ? " day" : " days") + " of daily totals" : "") + (upd ? " (" + upd + " already saved, with new details added)." : ".") + " Your own workout times, distances and watts were not changed.";
       H.go("backup");
     },
   });

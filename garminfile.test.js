@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseInflux, makeFile, readFile, seriesOf, stepsOver, climbOf, withExtras, FILE_FORMAT, FILE_VERSION } from "./garminfile.js";
+import { parseInflux, makeFile, readFile, seriesOf, stepsOver, climbOf, withExtras, dayOf, parseFieldKeys, findDayFields, dayRowsOf, buildDays, FILE_FORMAT, FILE_VERSION } from "./garminfile.js";
 
 // What InfluxDB prints for `select * from ActivitySummary` with -precision rfc3339 -format json (invented numbers).
 const COLS = ["time", "ActivityID", "Activity_ID", "activityName", "activityType", "averageHR", "calories", "distance", "elapsedDuration",
@@ -45,7 +45,7 @@ test("the file round trips through makeFile and readFile", () => {
   const text = makeFile(activities, new Date("2026-11-24T08:00:00Z"));
   assert.equal(JSON.parse(text).format, FILE_FORMAT);
   assert.equal(JSON.parse(text).exported, "2026-11-24T08:00:00.000Z");
-  assert.deepEqual(readFile(text), { activities, rejected: 0 });
+  assert.deepEqual(readFile(text), { activities, rejected: 0, days: [] });
 });
 
 test("the app refuses a file that is not ours, and counts activities that are not valid", () => {
@@ -115,4 +115,51 @@ test("withExtras adds the two totals and leaves them off when there are no readi
   const alt = Array.from({ length: 30 }, (_, i) => ({ t: i, v: 50 + i }));
   assert.deepEqual(withExtras(a, pts, alt), { ...a, steps: 1350, climbM: climbOf(alt.map((p) => p.v)) });
   assert.deepEqual(withExtras(a, [], []), a);
+});
+
+// ---------- daily totals (step 138) ----------
+const keysJson = (o) => JSON.stringify({ results: [{ series: Object.entries(o).map(([name, fs]) => ({ name, columns: ["fieldKey", "fieldType"], values: fs.map((f) => [f, "float"]) })) }] });
+const answer = (cols, values) => JSON.stringify({ results: [{ series: [{ name: "x", columns: ["time", ...cols], values }] }] });
+
+test("the day lines go in the file only when there are some, and come back sorted and checked", () => {
+  const days = [{ day: "2026-12-02", steps: 5000 }, { day: "2026-12-01", steps: 4000.4, hrv: 61 }];
+  assert.ok(!("days" in JSON.parse(makeFile([]))));
+  const r = readFile(makeFile([], new Date("2026-12-03T00:00:00Z"), days));
+  assert.deepEqual(r.days.map((d) => d.day), ["2026-12-01", "2026-12-02"]);
+  assert.equal(r.days[0].hrv, 61);
+  assert.equal(r.rejected, 0);
+  const bad = readFile(JSON.stringify({ format: FILE_FORMAT, version: FILE_VERSION, activities: [], days: [{ day: "yesterday", steps: 1 }, { day: "2026-12-01" }, { day: "2026-12-01", steps: -5 }, null] }));
+  assert.deepEqual(bad.days, []);
+  assert.equal(bad.rejected, 4);
+});
+
+test("dayOf keeps real figures only", () => {
+  assert.deepEqual(dayOf({ day: "2026-12-01", steps: 10, floors: "x", hrv: 0 }), { day: "2026-12-01", steps: 10, hrv: 0 });
+  assert.equal(dayOf({ day: "2026-12-01" }), null);
+});
+
+test("the field keys are read, and each daily figure is found by its name", () => {
+  const k = parseFieldKeys(keysJson({
+    DailyStats: ["totalSteps", "totalDistanceMeters", "floorsAscended", "activeKilocalories", "restingHeartRate", "moderateIntensityMinutes", "vigorousIntensityMinutes"],
+    SleepSummary: ["sleepTimeSeconds", "avgOvernightHrv"], EnduranceScore: ["enduranceScore"] }));
+  const f = findDayFields(k);
+  assert.deepEqual(f.steps, { measurement: "DailyStats", field: "totalSteps" });
+  assert.deepEqual(f.hrv, { measurement: "SleepSummary", field: "avgOvernightHrv" });
+  assert.deepEqual(f.endurance, { measurement: "EnduranceScore", field: "enduranceScore" });
+  assert.equal(Object.keys(f).length, 9);
+  const none = findDayFields(parseFieldKeys(keysJson({ DailyStats: ["totalSteps"] })));
+  assert.deepEqual(Object.keys(none), ["steps"]);                      // a figure the database lacks is left out, not guessed
+  assert.match(parseFieldKeys("nope").error, /not readable/);
+  assert.match(parseFieldKeys(JSON.stringify({ results: [{ error: "bad" }] })).error, /refused/);
+});
+
+test("days are built from the answers: intensity counts vigorous minutes twice, and the last reading of a day wins", () => {
+  const stats = dayRowsOf(answer(["totalSteps", "moderateIntensityMinutes", "vigorousIntensityMinutes"], [
+    ["2026-12-01T00:00:00Z", 4000, 20, 5], ["2026-12-01T23:59:00Z", 4200, 20, 5], ["2026-12-02T00:00:00Z", 6000, null, null]]), ["totalSteps", "moderateIntensityMinutes", "vigorousIntensityMinutes"]);
+  const sleep = dayRowsOf(answer(["avgOvernightHrv"], [["2026-12-01T06:00:00Z", 58.2]]), ["avgOvernightHrv"]);
+  const days = buildDays([
+    { name: "steps", field: "totalSteps", rows: stats.rows }, { name: "moderate", field: "moderateIntensityMinutes", rows: stats.rows },
+    { name: "vigorous", field: "vigorousIntensityMinutes", rows: stats.rows }, { name: "hrv", field: "avgOvernightHrv", rows: sleep.rows }]);
+  assert.deepEqual(days, [{ day: "2026-12-01", steps: 4200, intensityMin: 30, hrv: 58.2 }, { day: "2026-12-02", steps: 6000 }]);
+  assert.deepEqual(dayRowsOf(JSON.stringify({ results: [{}] }), ["x"]), { rows: [] });
 });

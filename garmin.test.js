@@ -245,3 +245,18 @@ test("skipping an update changes nothing, and an update is not counted as alread
   assert.deepEqual([defaultChoice(p), nextChoice(p, "update"), canChange(p)], ["update", "skip", true]);
   assert.deepEqual(rowsOf(importActivities(first, "awp", accepted([{ p, choice: "skip" }])), "garmin_activity"), rowsOf(first, "garmin_activity"));
 });
+
+// ---------- daily totals (step 138) ----------
+test("days are saved once per person per day, a new line keeps the old figures it lacks, and the same file again changes nothing", async () => {
+  const { importDays } = await import("./garmin.js");
+  const first = importDays(D(), "awp", [{ day: "2026-12-01", steps: 4000, hrv: 60 }, { day: "2026-12-02", steps: 5000 }]);
+  assert.equal(first.added, 2);
+  const again = importDays(first.db, "awp", [{ day: "2026-12-01", steps: 4000, hrv: 60 }]);
+  assert.deepEqual([again.added, again.changed], [0, 0]);
+  const more = importDays(first.db, "awp", [{ day: "2026-12-01", steps: 4300, floors: 12 }]);
+  assert.deepEqual([more.added, more.changed], [0, 1]);
+  const row = rowsOf(more.db, "garmin_day").find((d) => d.id === "awp:day:2026-12-01");
+  assert.deepEqual([row.steps, row.hrv, row.floors, row.personId], [4300, 60, 12, "awp"]);
+  assert.deepEqual(garminStatus(more.db, "awp", null), ["No Garmin activities saved yet.", "2 days of daily totals saved."]);
+  assert.deepEqual(garminStatus(more.db, "sam", null), ["No Garmin activities saved yet."]);
+});

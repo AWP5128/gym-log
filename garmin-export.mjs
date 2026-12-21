@@ -4,14 +4,19 @@
 //   node garmin-export.mjs --out other-name.json (keep the name starting gym-log-: git then ignores it)
 //   node garmin-export.mjs --dry                 writes NO file: lists each activity with its steps and climb so you can check them against Garmin Connect
 //   node garmin-export.mjs --probe 2026-11-11   writes NO file: for each activity that day prints the raw step readings and height figures (no places) so the steps and climb formulas can be checked
+//   node garmin-export.mjs --fields             writes NO file: shows which daily figures the watch database has (steps, floors, resting heart rate, HRV, endurance...) and which it does not
+//   node garmin-export.mjs --no-days             leave the daily totals out of the file
 //   node garmin-export.mjs --no-extras           skip the steps and climb (faster; the file then has heart rate only)
 // Steps and climb (step 131) come from two more tables of the same database: StepsIntraday (steps through the day) and ActivityGPS (heights).
 // Only the two totals go in the file, never the route.
+// Daily totals (step 138): one line per day since the --since date (steps, distance, floors, active calories, intensity minutes, resting heart
+// rate, HRV, endurance score) for the app's Daily report. The script asks the database which fields it has (SHOW FIELD KEYS) and leaves out
+// any figure it cannot find. --dry lists the last 7 days to compare with Garmin Connect.
 // Needs Docker Desktop running with the garmin-grafana containers (the one called influxdb). It only READS the watch database.
 // The file holds heart-rate data: do not commit it, share it or put it anywhere public. Import it in the app (Backup > Import Garmin file).
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { parseInflux, makeFile, seriesOf, withExtras, stepsOver, climbOf } from "./garminfile.js";
+import { parseInflux, makeFile, seriesOf, withExtras, stepsOver, climbOf, parseFieldKeys, findDayFields, dayRowsOf, buildDays, DAY_SOURCES } from "./garminfile.js";
 
 const args = process.argv.slice(2);
 const opt = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -24,10 +29,39 @@ const probe = opt("--probe");
 const dry = args.includes("--dry");
 const extras = !args.includes("--no-extras");
 if (probe !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(probe)) { console.log("--probe must look like 2026-11-11"); process.exit(1); }
+const wantDays = !args.includes("--no-days");
+const fieldsOnly = args.includes("--fields");
 const from = probe ?? since;
 const question = `SELECT * FROM "ActivitySummary" WHERE time >= '${from}T00:00:00Z'` + (probe ? ` AND time < '${new Date(Date.parse(probe) + 86400000).toISOString().slice(0, 10)}T00:00:00Z'` : "");
 const ask = (q) => spawnSync("docker", ["exec", "influxdb", "influx", "-database", "GarminStats", "-precision", "rfc3339", "-format", "json", "-execute", q],
   { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+// ---- daily totals ----
+const dayFigures = () => {
+  const k = ask("SHOW FIELD KEYS");
+  if (k.error || k.status !== 0) return { error: "Could not ask the database which fields it has." };
+  const keys = parseFieldKeys(k.stdout);
+  if (keys.error) return { error: keys.error };
+  const found = findDayFields(keys);
+  const missing = Object.keys(DAY_SOURCES).filter((n) => !found[n]);
+  return { keys, found, missing };
+};
+const showFields = (f) => {
+  for (const [n, x] of Object.entries(f.found)) console.log(`  ${n.padEnd(11)} <- ${x.measurement}.${x.field}`);
+  if (f.missing.length) console.log("  not found: " + f.missing.join(", ") + (f.missing.some((m) => m === "hrv" || m === "endurance") ? "  (the watch may not record HRV or an endurance score)" : ""));
+};
+if (fieldsOnly) {
+  const f = dayFigures();
+  if (f.error) { console.log(f.error); process.exit(1); }
+  console.log("Daily figures found in the watch database:");
+  showFields(f);
+  // the measurements that mention sleep, hrv or endurance, in case a name is not one the script knows
+  for (const [m, fs] of Object.entries(f.keys)) {
+    const near = fs.filter((x) => /hrv|endurance|intensity|floor/i.test(x));
+    if (near.length) console.log(`  ${m}: ${near.join(", ")}`);
+  }
+  console.log("No file written.");
+  process.exit(0);
+}
 const r = ask(question);
 if (r.error || r.status !== 0) {
   console.log("Could not read the watch database. Is Docker Desktop running, with the influxdb container up?");
@@ -84,10 +118,33 @@ if (extras) {
   });
   console.log(`Steps found for ${activities.length - noSteps} of ${activities.length}, climb for ${activities.length - noClimb}.` + (failed ? ` ${failed} questions failed.` : ""));
 }
+let days = [];
+if (wantDays) {
+  const f = dayFigures();
+  if (f.error) console.log("Daily totals left out: " + f.error);
+  else {
+    const parts = [];
+    const byMeasurement = {};
+    for (const [name, x] of Object.entries(f.found)) (byMeasurement[x.measurement] ??= []).push([name, x.field]);
+    for (const [m, list] of Object.entries(byMeasurement)) {
+      const fieldsText = list.map(([, field]) => `"${field}"`).join(", ");
+      const d = dayRowsOf(ask(`SELECT ${fieldsText} FROM "${m}" WHERE time >= '${since}T00:00:00Z'`).stdout, list.map(([, field]) => field));
+      if (d.error) { console.log(`Daily totals from ${m} left out: ${d.error}`); continue; }
+      for (const [name, field] of list) parts.push({ name, field, rows: d.rows });
+    }
+    days = buildDays(parts);
+    console.log(`Daily totals for ${days.length} days. Found:`);
+    showFields(f);
+    if (dry) {
+      console.log("Last 7 days (compare with Garmin Connect):");
+      for (const d of days.slice(-7)) console.log("  " + d.day + "  " + Object.entries(d).filter(([k]) => k !== "day").map(([k, v]) => `${k} ${v}`).join(", "));
+    }
+  }
+}
 if (dry) { console.log("Dry run: no file written. Compare a few lines with Garmin Connect, then run again without --dry."); process.exit(0); }
-writeFileSync(out, makeFile(activities));
+writeFileSync(out, makeFile(activities, new Date(), days));
 const count = {};
 for (const a of activities) count[a.type] = (count[a.type] ?? 0) + 1;
-console.log(`${activities.length} activities since ${since} written to ${out}`);
+console.log(`${activities.length} activities` + (days.length ? ` and ${days.length} days of daily totals` : "") + ` since ${since} written to ${out}`);
 console.log(Object.entries(count).map(([t, n]) => `${t}: ${n}`).join(", "));
 console.log("This file holds heart-rate data: keep it private, and do not commit it.");

@@ -27,6 +27,7 @@ export const KEYS = {
   workout_exercise: ["id"],
   logged_set: ["id"],
   garmin_activity: ["id"],
+  garmin_day: ["id"],
 };
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
