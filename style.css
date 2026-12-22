@@ -444,3 +444,19 @@ button.go.bad { background: var(--bad); border-color: var(--bad); color: #fff; }
 .dtpace { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .dtpace small { color: var(--sub); font-weight: 400; }
 .det .repnav button { width: 56px; padding: 6px 0; font-size: 1.6rem; }
+
+/* Daily report, My targets and the Home Steps tile (step 139) */
+.dlygrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.dlygrid button { margin: 0; flex: none; padding: 8px 2px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; border-radius: 10px; }
+.dllegend { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.78rem; color: var(--sub); min-height: 28px; white-space: nowrap; }
+.dlk { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+.dlmet { margin-left: auto; }
+.dlgoal { margin: 0; width: auto; padding: 4px 9px; font-size: 0.76rem; font-weight: 600; border-radius: 10px; }
+.dlnote { min-height: 4.2em; }
+.tgctl { display: flex; align-items: center; gap: 8px; }
+.tgctl b { min-width: 86px; text-align: center; }
+.tgctl button { margin: 0; width: 40px; padding: 6px 0; font-size: 1.2rem; border-radius: 10px; }
+.tile.wide { grid-column: 1 / 3; }
+.stats .tile .val small.inl { display: inline; font-size: 0.9rem; font-weight: 400; margin: 0; }
+.pbar { display: flex; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 8px 0 4px; }
+.pbar i { display: block; height: 100%; }

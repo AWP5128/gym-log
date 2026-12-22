@@ -32,7 +32,9 @@ import { initSetup, renderSetup, renderEdit } from "./setupscreens.js";
 import { initCircuits, circuitsBlock, renderCircuit, renderCircuitSetup, renderCircuitEdit, circuitTick, circuitLive, pauseCircuit, circuitBackAction, circuitSetupBack } from "./circuitscreens.js";
 import { initData, renderBackup, renderGarmin, renderSignin, acct, haveAccount, getAuth } from "./datascreens.js";
 import { initGyms, renderGyms, renderGymEdit, renderGymItemAdd, renderGymItemEdit, renderGymSet, renderGymAdd, renderGymHidden } from "./gymscreens.js";
-import { rep, pb, initReports, usePeriod, openProgress, openPbs, renderReport, renderRepDet, renderPbs, renderPb } from "./reportscreens.js";
+import { rep, pb, initReports, usePeriod, openProgress, openDaily, openPbs, renderReport, renderRepDet, renderPbs, renderPb } from "./reportscreens.js";
+import { initDaily, renderTargets, openTargets, targetsBack, targetsAll, homeStepsTile } from "./dailyscreens.js";
+import { targetsOf } from "./daily.js";
 import {
   $, esc, optionsHtml, selectHtml, muted, ghostBtn, subHead, wire, blocks, tabsHtml, icon,
 } from "./ui.js";
@@ -247,14 +249,14 @@ document.addEventListener("visibilitychange", tick);
 // Where each screen's Back button (and the phone's back gesture) goes.
 const BACK = {
   setup: "start", edit: "setup", exercise: "start", pick: "exercise", circuitEdit: "start",
-  backup: "settings", signin: "settings", garmin: "backup", pb: "pbs", repdet: "report", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit", gymHidden: "gyms",
+  backup: "settings", signin: "settings", garmin: "backup", pb: "pbs", repdet: "report", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit", gymHidden: "gyms", targets: "settings",
 };
 const SCREENS = {
   circuit: renderCircuit, circuitSetup: renderCircuitSetup, circuitEdit: renderCircuitEdit,
   start: renderStart, exercise: renderExercise, pick: renderPick, setup: renderSetup,
   home: renderHome, activities: renderActivities, settings: renderSettings,
   edit: renderEdit, backup: renderBackup, signin: renderSignin, garmin: renderGarmin, report: renderReport, repdet: renderRepDet, pbs: renderPbs, pb: renderPb,
-  gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet, gymHidden: renderGymHidden,
+  gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet, gymHidden: renderGymHidden, targets: renderTargets,
 };
 
 // The screens that show the bottom tabs, and where each tab goes.
@@ -262,7 +264,7 @@ const SCREENS = {
 const TAB_OF = {
   home: "home", start: "train", circuit: "train", circuitSetup: "train", circuitEdit: "train", exercise: "train", pick: "train", activities: "activities", report: "progress", repdet: "progress", pbs: "progress", pb: "progress",
   settings: "settings", setup: "settings", edit: "settings", backup: "settings", signin: "settings", garmin: "settings",
-  gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings", gymHidden: "settings",
+  gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings", gymHidden: "settings", targets: "settings",
 };
 const TAB_GO_SCREENS = { home: 1, start: 1, activities: 1, settings: 1 };
 const TAB_GO = { home: "home", train: "start", activities: "activities", progress: "report", settings: "settings" };
@@ -290,7 +292,7 @@ function goBack() {
   if (screen === "circuit") return circuitBackAction();
   if (screen === "circuitSetup") return go(circuitSetupBack());
   if (screen === "exercise") clearPanels();
-  go(screen === "report" ? "home" : screen === "pbs" ? (pb.from === "home" ? "home" : "report") : BACK[screen]);
+  go(screen === "targets" ? targetsBack() : screen === "report" ? "home" : screen === "pbs" ? (pb.from === "home" ? "home" : "report") : BACK[screen]);
 }
 
 // The phone's back button or gesture steps back one screen instead of closing the app.
@@ -312,6 +314,7 @@ function commonSplit(list, expanded, id, small = false) {
 // ---------- Home, Activities and Settings (the bottom tabs) ----------
 const headTop = (title, extra = "") => '<div class="head top"><div class="headrow">' + (title ? "<h1>" + esc(title) + "</h1>" : "") + extra + "</div></div>";
 initReports({ app, db: () => db, go, goBack, render, headTop });
+initDaily({ app, db: () => db, go, goBack, render, curPerson });
 initGyms({ app, db: () => db, sets: () => sets, go, goBack, render, saveDb, gymById, gymName, gyms, curGym, curPerson, curDefaultGym, gymsView, chooseGym });
 initData({ afterSignIn: () => scheduleSync(500), app, db: () => db, sets: () => sets, go, goBack, render, saveDb, curGym, curPerson, gymsView, wholeStore, screen: () => screen, getLastSync: () => lastSync });
 
@@ -331,10 +334,11 @@ function renderHome() {
     '<div class="sec">Overview</div>' + L.chips("period", OVERVIEW_PERIODS.map(([id, label]) => [label, id === rep.overview, () => { usePeriod(id, periodKey(ukToday(), id)); render(); }]), "choices sm fit") + '<div class="stats">' +
     [["Strength", icon("dumb"), String(o.strength), "sessions " + when], ["Walking", icon("act"), distText(o.walkKm, getUnit()), (isImperial() ? kmText(o.walkKm) : miText(o.walkKm)) + " " + when],
       ["Activities", icon("chart"), String(o.activities), when], ["Personal bests", icon("trophy"), String(o.bests), when]]
-      .map(([label, ic, val, sub], i) => '<button class="tile" id="stat' + i + '">' + ic + '<span class="cap">' + label + '</span><span class="val">' + val + '</span><small>' + sub + "</small></button>").join("") + "</div>";
+      .map(([label, ic, val, sub], i) => '<button class="tile" id="stat' + i + '">' + ic + '<span class="cap">' + label + '</span><span class="val">' + val + '</span><small>' + sub + "</small></button>").join("") + homeStepsTile(rep.overview, rep.key) + "</div>";
   tiles.forEach(([, , to], i) => { if (to) $("nav" + i).onclick = () => (to === "progress" ? openProgress() : go(to)); });
   TILE_TYPES.forEach((types, i) => { $("stat" + i).onclick = () => drill(types); });
   $("stat3").onclick = () => openPbs("home");
+  if ($("stat4")) $("stat4").onclick = () => openDaily();
   L.bind();
   wire({ resume: () => { showMore = false; listKind = null; go("start"); } });
   $("gymSel").onchange = (ev) => { listKind = null; chooseGym(ev.target.value); render(); };
@@ -372,7 +376,8 @@ function renderSettings() {
     '<div class="sec">Gym</div>' +
     L.items("setGyms", [["Gyms<small>In use: " + esc(gymName(curGym())) + "</small>", () => go("gyms")]]) +
     '<div class="sec">Personal</div>' +
-    L.items("setSetup", [["Set up exercises<small>" + esc(sessionLabel(session)) + "</small>", () => go("setup")]]) +
+    L.items("setSetup", [["Set up exercises<small>" + esc(sessionLabel(session)) + "</small>", () => go("setup")],
+      ["My targets<small>Steps " + targetsOf(targetsAll(), curPerson()).steps.toLocaleString("en-GB") + " a day, and more</small>", () => openTargets("settings")]]) +
     '<div class="sec">Units</div>' +
     L.chips("units", UNITS.map(([id, label]) => [label, id === getUnit(), () => { setUnit(id); render(); }])) +
     '<div class="sec">Appearance</div>' +

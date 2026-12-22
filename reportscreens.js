@@ -10,6 +10,7 @@ import { pbGroups, pbRecords, pbFirstDay, pbBuckets, mergeGroups, slotBest, reco
 import { $, esc, optionsHtml, selectHtml, muted, subHead, wire, blocks } from "./ui.js";
 import { ACT_COLOR } from "./actdetails.js";
 import { renderActDetails } from "./detailscreens.js";
+import { renderDaily } from "./dailyscreens.js";
 const weightFactor = () => (getUnit() === "metric" ? 1 : LB_PER_KG);   // the weight report adds up in the chosen units
 
 const H = {};
@@ -173,7 +174,7 @@ export function renderPb() {
 const ZONE_COLOR = ["var(--viz-neutral)", "var(--zone-1)", "var(--zone-2)", "var(--zone-3)", "var(--zone-4)", "var(--zone-5)"];   // below zone 1, then zones 1 to 5 (one blue; the harder the zone the stronger against the background)
 const SESSION_BARS = [["legs", "Legs"], ["arms", "Arms"], ["abs", "Abs"]];
 // The reports: id and name.
-const REPORTS = [["act", "Activities"], ["weight", "Weight"], ["heart", "Heart rate"]];
+const REPORTS = [["act", "Activities"], ["weight", "Weight"], ["heart", "Heart rate"], ["daily", "Daily"]];
 // One period for Home and the reports: choosing it on either screen sets both.
 export function usePeriod(p, key) {
   rep.overview = p; save(KEY.period, p);
@@ -213,8 +214,18 @@ function repTileRows(v) {   // [id, label, text, colour] from the whole period, 
   return ZONE_NAME.map((name, i) => [i, name, (all ? Math.round((secs[i] / all) * 100) : 0) + "%", ZONE_COLOR[i]]);
 }
 
+// The Home Steps tile opens Progress > Daily for the Home period (Daily has no All: that opens the month).
+export function openDaily() {
+  rep.tab = "daily"; rep.from = "home"; rep.pick = null; rep.zones = [];
+  const p = rep.overview === "all" ? "month" : rep.overview;
+  usePeriod(p, periodKey(ukToday(), p));
+  H.go("report");
+}
+
 export function renderReport() {
   const L = blocks();
+  const tabs = L.chips("repTabs", REPORTS.map(([id, label]) => [label, id === rep.tab, () => { rep.tab = id; rep.pick = null; H.render(); }]), "choices repsw", "mt8");
+  if (rep.tab === "daily") return renderDaily({ L, tabs, headTop: H.headTop, rep, usePeriod });   // step 139: the watch's day totals
   const whole = viewReport(H.db(), rep.period, rep.key);   // tiles
   const chosen = chosenOf();
   const v = rep.tab === "heart" ? whole : viewReport(H.db(), rep.period, rep.key, rep.filter[rep.tab]);   // graph and card
@@ -224,7 +235,6 @@ export function renderReport() {
   if (rep.pick && !v.children.some((c) => c.key === rep.pick)) rep.pick = null;
   const pick = rep.pick ? v.children.find((c) => c.key === rep.pick) : null;
   const d = pick ? pick.data : v.data;
-  const tabs = L.chips("repTabs", REPORTS.map(([id, label]) => [label, id === rep.tab, () => { rep.tab = id; rep.pick = null; H.render(); }]), "choices repsw", "mt8");
   const kinds = L.chips("repPeriods", REPORT_PERIODS.map((p) => [PERIOD_LABEL[p], p === rep.period, () => { rep.pick = null; setRepPeriod(p); }]), "choices sm fit", "mt8");
   const rows = repTileRows(whole);
   const tiles = '<div class="pbtiles" style="grid-template-columns:repeat(' + rows.length + ',minmax(0,1fr))">' + rows.map(([id, label, text, color]) =>

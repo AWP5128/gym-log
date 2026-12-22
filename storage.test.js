@@ -27,6 +27,7 @@ test("the storage names never change", () => {
     theme: "gymlog.theme",
     period: "gymlog.period",
     detUnit: "gymlog.detUnit",
+    targets: "gymlog.targets",
   });
 });
 
