@@ -50,6 +50,8 @@
 //                     the three links are blank until a session is matched to a workout; workoutId is what reports add up by
 //     garmin_day { id (person:day:YYYY-MM-DD), personId, day (YYYY-MM-DD), steps, distanceM, floors, activeKcal, intensityMin, restingHr, hrv, endurance }
 //                     the watch's totals for one day (step 138), for the Daily report; every figure may be blank
+//     challenge_attempt { id (ch-xxxxxxxx), personId, testId, day, result, reps?, loadKg?, level (0-3), note? }   one go at a fitness challenge (step 140)
+//     challenge_level { id (person:test:level), personId, testId, level (1-3), target, strict }   the person's targets (see challenges.js)
 //
 // Not carried over (they are about today, not history): the running workout timer, the done-today list and
 // the chosen session. Total weight, bests and times per machine are calculated, never stored.
@@ -65,6 +67,7 @@ export const OUTDOOR_TYPES = [{ id: "golf", label: "Golf" }, { id: "walking", la
 export const TABLES = [
   "person", "gym", "gym_member", "gym_equipment", "equipment_type", "exercise_type", "exercise",
   "personal_setup", "circuit", "circuit_exercise", "circuit_run", "workout", "workout_type", "workout_exercise", "logged_set", "garmin_activity", "garmin_day",
+  "challenge_attempt", "challenge_level",
 ];
 
 // Exercises that also appear under another session's list (pull-ups are filed under arms and done alongside legs day).

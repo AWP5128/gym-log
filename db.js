@@ -28,6 +28,8 @@ export const KEYS = {
   logged_set: ["id"],
   garmin_activity: ["id"],
   garmin_day: ["id"],
+  challenge_attempt: ["id"],
+  challenge_level: ["id"],
 };
 
 const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);

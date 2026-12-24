@@ -70,7 +70,9 @@ async function freshDb(t) {
         ('awp:garmin:1','awp','1','strength_training','2026-11-02T10:00:00Z',97,600,'awp:main:2026-11-02'),
         ('fam:garmin:2','fam','2','strength_training','2026-11-02T10:00:00Z',88,500,'fam:famgym:2026-11-02');
       insert into personal_setup (person_id, gym_id, exercise_id, day_type, notes) values
-        ('awp','main','leg-press','none','awp private note'), ('fam','famgym','curl','none','fam note');`);
+        ('awp','main','leg-press','none','awp private note'), ('fam','famgym','curl','none','fam note');
+      insert into challenge_attempt (id, person_id, test_id, day, result, level) values ('ch-awp','awp','pull-ups','2026-11-02',12,1), ('ch-fam','fam','plank','2026-11-02',60,0);
+      insert into challenge_level (id, person_id, test_id, level, target) values ('awp:pull-ups:1','awp','pull-ups',1,10), ('fam:pull-ups:1','fam','pull-ups',1,10);`);
     return db;
   })();
   const db = await (await template).clone();
@@ -79,13 +81,13 @@ async function freshDb(t) {
 }
 
 const ofAwp = (t) => `${t} where ${t === "workout_type" || t === "workout_exercise" ? "id like 'awp:%'" : "person_id = 'awp'"}`;
-const PRIVATE = ["workout", "workout_type", "workout_exercise", "logged_set", "personal_setup", "garmin_activity", "garmin_day"];
+const PRIVATE = ["workout", "workout_type", "workout_exercise", "logged_set", "personal_setup", "garmin_activity", "garmin_day", "challenge_attempt", "challenge_level"];
 const tablesOf = async (db) => (await su(db, "select tablename from pg_tables where schemaname='public' order by 1")).map((r) => r.tablename);
 
 // ---------- the doors ----------
 test("the list of tables is the one this check was written for (a new table must be reviewed)", async (t) => {
   const db = await freshDb(t);
-  assert.deepEqual(await tablesOf(db), ["circuit", "circuit_exercise", "circuit_run", "deleted_row", "equipment_type", "exercise", "exercise_type", "garmin_activity", "garmin_day", "gym", "gym_equipment", "gym_member",
+  assert.deepEqual(await tablesOf(db), ["challenge_attempt", "challenge_level", "circuit", "circuit_exercise", "circuit_run", "deleted_row", "equipment_type", "exercise", "exercise_type", "garmin_activity", "garmin_day", "gym", "gym_equipment", "gym_member",
     "invite", "logged_set", "person", "personal_setup", "workout", "workout_exercise", "workout_type"]);
   assert.deepEqual((await su(db, "select proname from pg_proc where pronamespace='public'::regnamespace order by 1")).map((r) => r.proname), ["claim_invite", "create_gym"]);
 });
@@ -119,7 +121,7 @@ test("privileges are the least that the app needs (signed-in) and none at all fo
   const PRIV = ["select", "insert", "update", "delete", "truncate", "references", "trigger"];
   const all = "select,insert,update,delete";
   const WANT = { person: all, gym: all, gym_member: all, gym_equipment: all, personal_setup: all, workout: all, workout_type: all,
-    workout_exercise: all, logged_set: all, garmin_activity: all, garmin_day: all, circuit: all, circuit_exercise: all, circuit_run: all, equipment_type: "select", exercise_type: "select", exercise: "select,insert", deleted_row: "select", invite: "" };
+    workout_exercise: all, logged_set: all, garmin_activity: all, garmin_day: all, challenge_attempt: all, challenge_level: all, circuit: all, circuit_exercise: all, circuit_run: all, equipment_type: "select", exercise_type: "select", exercise: "select,insert", deleted_row: "select", invite: "" };
   for (const t of await tablesOf(db)) {
     for (const who of ["anon", "authenticated"]) {
       const have = [];
@@ -188,7 +190,7 @@ test("one person cannot write into another's private data", async (t) => {
   await assert.rejects(as(db, "fam", "insert into workout_exercise (id, workout_type_id, exercise_id) values ('awp:main:2026-11-02:legs:curl','awp:main:2026-11-02:legs','curl')"), DENIED);
   await assert.rejects(as(db, "fam", "insert into personal_setup (person_id, gym_id, exercise_id, notes) values ('awp','main','curl','x')"), DENIED);
   for (const [verb, t] of PRIVATE.flatMap((t) => [["update", t], ["delete", t]])) {
-    const change = { logged_set: "weight = 1", personal_setup: "notes = 'x'", workout: "gym_id = 'famgym'", workout_type: "day_type = 'volume'", workout_exercise: "watts = 1", garmin_activity: "avg_hr = 1", garmin_day: "steps = 1" }[t];
+    const change = { logged_set: "weight = 1", personal_setup: "notes = 'x'", workout: "gym_id = 'famgym'", workout_type: "day_type = 'volume'", workout_exercise: "watts = 1", garmin_activity: "avg_hr = 1", garmin_day: "steps = 1", challenge_attempt: "level = 3", challenge_level: "target = 1" }[t];
     const r = await as(db, "fam", (verb === "update" ? `update ${t} set ${change}` : `delete from ${t}`) + ` where ${ofAwp(t).split(" where ")[1]}`);
     assert.equal(r.affectedRows, 0, `${verb} ${t}`);
   }

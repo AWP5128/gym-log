@@ -7,6 +7,7 @@ import { migrateToV4, toStoreV4 } from "./schema4.js";
 import { migrateLegacy, addGym, cleanStore, emptyStore } from "./store.js";
 import { updateItem, hideItem, hideWeightSet, addItem } from "./gym.js";
 import { makeSet } from "./log.js";
+import { defaultLevelRows } from "./challenges.js";
 import { loadTables, readTables, compareTables, toRows } from "./dbload.js";
 
 // The empty, migrated database is built once per file; each test gets its own quick copy of it.
@@ -69,6 +70,27 @@ test("a day of watch totals loads and reads back identical, with blank figures k
   const db = await freshDb();
   await loadTables(db, v4);
   assert.deepEqual(compareTables(v4, await readTables(db)), []);
+});
+
+test("challenge attempts and levels load and read back identical", async () => {
+  const v4 = richV4();
+  v4.tables.challenge_level.push(...defaultLevelRows("awp"));
+  v4.tables.challenge_attempt.push({ id: "ch-aaaaaaaa", personId: "awp", testId: "trap-bar-deadlift", day: "2026-10-19", result: 102.5, reps: 5, loadKg: 102.5, level: 1, note: "new bar" },
+    { id: "ch-bbbbbbbb", personId: "awp", testId: "plank", day: "2026-11-23", result: 211, level: 3 });
+  const db = await freshDb();
+  await loadTables(db, v4);
+  assert.deepEqual(compareTables(v4, await readTables(db)), []);
+});
+
+test("the database refuses an unknown test, a level out of range and the same level twice", async () => {
+  const db = await freshDb();
+  await loadTables(db, richV4());
+  const attempt = (testId, level) => db.query(`insert into challenge_attempt (id, person_id, test_id, day, result, level) values ('x','awp','${testId}','2026-12-01',1,${level})`);
+  await assert.rejects(attempt("sit-ups", 1), /check/);
+  await assert.rejects(attempt("plank", 4), /check/);
+  const level = (id) => db.query(`insert into challenge_level (id, person_id, test_id, level, target) values ('${id}','awp','plank',1,120)`);
+  await level("awp:plank:1");
+  await assert.rejects(level("other"), /unique|duplicate/);
 });
 
 test("an outdoors place (golf and walks) and its garmin row load and read back identical", async () => {

@@ -12,7 +12,7 @@ import { newGymId } from "./gym.js";
 import { rowKey, hashRow, syncRow } from "./sync.js";
 
 // Tables that hold anything a person did or set. The built-in person and gym start with none of them.
-const OWN_DATA = ["workout", "workout_type", "workout_exercise", "logged_set", "garmin_activity", "garmin_day", "personal_setup"];
+const OWN_DATA = ["workout", "workout_type", "workout_exercise", "logged_set", "garmin_activity", "garmin_day", "challenge_attempt", "personal_setup"];
 
 // "same", "fresh" or "busy" (see above); "wait" when no person is known yet.
 export function planAdopt(db, personId) {

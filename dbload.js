@@ -34,11 +34,14 @@ const COLS = {
     workoutId: "t", workoutTypeId: "t", workoutExerciseId: "t",
   },
   garmin_day: { id: "t", personId: "t", day: "d", steps: "i", distanceM: "n", floors: "n", activeKcal: "n", intensityMin: "n", restingHr: "n", hrv: "n", endurance: "n" },
+  challenge_attempt: { id: "t", personId: "t", testId: "t", day: "d", result: "n", reps: "n", loadKg: "n", level: "i", note: "t" },
+  challenge_level: { id: "t", personId: "t", testId: "t", level: "i", target: "n", strict: "b" },
 };
 // parents before children
 export const LOAD_ORDER = [
   "equipment_type", "exercise_type", "exercise", "person", "gym", "gym_member", "gym_equipment", "personal_setup",
   "circuit", "circuit_exercise", "circuit_run", "workout", "workout_type", "workout_exercise", "logged_set", "garmin_activity", "garmin_day",
+  "challenge_attempt", "challenge_level",
 ];
 export const snake = (k) => k.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
 const camel = (k) => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());

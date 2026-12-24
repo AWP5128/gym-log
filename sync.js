@@ -14,6 +14,7 @@ const PK = {
   exercise: ["id"], person: ["id"], gym: ["id"], gym_member: ["personId", "gymId"], gym_equipment: ["gymId", "id"],
   personal_setup: ["personId", "gymId", "exerciseId", "dayType"], circuit: ["id"], circuit_exercise: ["id"], circuit_run: ["id"], workout: ["id"], workout_type: ["id"],
   workout_exercise: ["id"], logged_set: ["id"], garmin_activity: ["id"], garmin_day: ["id"],
+  challenge_attempt: ["id"], challenge_level: ["id"],
 };
 // equipment_type and exercise_type are fixed lists that only the laptop changes, so they are never synced.
 export const SYNC_PK = PK;

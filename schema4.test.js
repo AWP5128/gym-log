@@ -60,9 +60,9 @@ const sets = (gyms) => [
   makeSet({ exerciseId: "custom-x", minutes: 12, gymId: "main", now: new Date("2026-11-04T09:00:00Z") }),
 ];
 
-test("the version and the seventeen tables", () => {
+test("the version and the nineteen tables", () => {
   assert.equal(SCHEMA_VERSION, 4);
-  assert.equal(TABLES.length, 17);
+  assert.equal(TABLES.length, 19);
   const r = migrateToV4({ store: emptyStore() });
   assert.equal(r.ok, true);
   assert.equal(r.v4.version, 4);
