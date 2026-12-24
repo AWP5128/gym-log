@@ -39,6 +39,28 @@ export function ensureLevels(db, personId) {
 export const levelsOf = (db, personId, testId) => defaultLevelRows(personId).filter((r) => r.testId === testId)
   .map((r) => rowOf(db, "challenge_level", { id: r.id }) ?? r);
 
+// How far one tap of - or + moves a level, in the stored measure.
+export function levelStep(testId, unit) {
+  const imp = unit === "imperial";
+  return { jump: imp ? 2.54 : 1, reps: 1, bench: 1, dead: 0.05, carry: imp ? 1.524 : 1, time: 5 }[testOf(testId).kind];
+}
+// Changes one target (never below zero; the "more than" or "under" stays as it is).
+export function setTarget(db, personId, testId, level, target) {
+  const row = levelsOf(db, personId, testId)[level - 1];
+  if (!row || !Number.isFinite(target)) return db;
+  return putRow(db, "challenge_level", { ...row, target: Math.max(0, Math.round(target * 10000) / 10000) });
+}
+// Back to the original targets. Only rows that differ are written; the same db when none does.
+export function resetLevels(db, personId) {
+  return defaultLevelRows(personId).reduce((d, row) => {
+    const now = rowOf(d, "challenge_level", { id: row.id });
+    return !now || (now.target === row.target && now.strict === row.strict) ? d : putRow(d, "challenge_level", row);
+  }, db);
+}
+
+// How many of the seven tests reached Standard or better in a year.
+export const standardCount = (attempts, year) => TESTS.filter((t) => bestOf(attempts, t.id, year)?.level > 0).length;
+
 // ---------- words ----------
 const oneDp = (v) => Math.round(v * 10) / 10;
 export const clock = (s) => { const n = Math.round(s); return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0"); };

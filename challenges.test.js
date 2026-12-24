@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TESTS, testOf, defaultLevelRows, ensureLevels, levelsOf, levelText, resultText, clock, parseResult, suggestLevel, attemptsOf, yearsOf, bestOf, scoreOf, addAttempt, updateAttempt, deleteAttempt } from "./challenges.js";
+import { TESTS, testOf, defaultLevelRows, ensureLevels, levelsOf, levelText, resultText, clock, parseResult, suggestLevel, attemptsOf, yearsOf, bestOf, scoreOf, addAttempt, updateAttempt, deleteAttempt, levelStep, setTarget, resetLevels, standardCount } from "./challenges.js";
 import { openDb, rowsOf, putRow } from "./db.js";
 
 const empty = () => openDb({ version: 4, currentPerson: "awp", tables: {} });
@@ -112,4 +112,18 @@ test("attempts are added, changed and deleted; anything invalid is not saved", (
   db = deleteAttempt(db, first.id);
   assert.deepEqual(attemptsOf(db, "awp").map((a) => a.id), [second.id]);
   assert.equal(attemptsOf(db, "fam").length, 1);
+});
+
+test("a level can be moved and put back; the count of tests at Standard or better", () => {
+  let db = ensureLevels(empty(), "awp");
+  db = setTarget(db, "awp", "pull-ups", 3, 25);
+  assert.deepEqual(levelsOf(db, "awp", "pull-ups")[2], { ...lv("pull-ups")[2], target: 25 });
+  assert.equal(levelsOf(setTarget(db, "awp", "broad-jump", 1, -1), "awp", "broad-jump")[0].target, 0);
+  assert.equal(levelsOf(setTarget(db, "awp", "trap-bar-deadlift", 1, 1.5 + levelStep("trap-bar-deadlift")), "awp", "trap-bar-deadlift")[0].target, 1.55);
+  assert.equal(setTarget(db, "awp", "plank", 4, 10), db);
+  const back = resetLevels(db, "awp");
+  assert.deepEqual(levelsOf(back, "awp", "pull-ups")[2], lv("pull-ups")[2]);
+  assert.equal(resetLevels(back, "awp"), back);
+  assert.equal(levelStep("farmers-carry", "imperial"), 1.524);
+  assert.equal(standardCount([go("plank", "2026-01-01", 130, 1), go("pull-ups", "2026-01-01", 5, 0), go("run-800m", "2025-01-01", 190, 1)], "2026"), 1);
 });

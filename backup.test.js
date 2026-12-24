@@ -4,6 +4,7 @@ import {
   BACKUP_TYPE, BACKUP_VERSION, makeBackup, backupFileName, parseBackup, fileKind, dataSummary, describeData, backupAge,
 } from "./backup.js";
 import { emptyStore, migrateLegacy, exportMachines } from "./store.js";
+import { toStoreV4 } from "./schema4.js";
 import { makeItem } from "./gym.js";
 
 const when = (y, m, d, h = 12) => new Date(y, m - 1, d, h, 0, 0);
@@ -119,4 +120,14 @@ test("a backup of the saved tables keeps Garmin rows and the golf and walk worko
   const old = parseBackup(JSON.stringify(makeBackup({ store: r.backup.store, sets: r.backup.sets })));
   assert.deepEqual(counts(openDb(old.backup.db)), { garmin: 0, workouts: 1, outdoors: 0 });
   assert.equal(parseBackup(JSON.stringify({ type: BACKUP_TYPE, version: BACKUP_VERSION, store: { junk: 1 } })).error !== "", true);
+});
+
+test("challenge attempts and levels are in the backup file and come back", () => {
+  const v4 = toStoreV4(emptyStore(), []);
+  v4.tables.challenge_attempt.push({ id: "ch-a", personId: "awp", testId: "plank", day: "2026-11-23", result: 211, level: 3 });
+  v4.tables.challenge_level.push({ id: "awp:plank:1", personId: "awp", testId: "plank", level: 1, target: 90, strict: false });
+  const { backup, error } = parseBackup(JSON.stringify(makeBackup({ db: v4 })));
+  assert.equal(error, "");
+  assert.deepEqual(backup.db.tables.challenge_attempt, v4.tables.challenge_attempt);
+  assert.deepEqual(backup.db.tables.challenge_level, v4.tables.challenge_level);
 });

@@ -1,8 +1,8 @@
-// Gym Log: the Challenges screens (step 141): Overview, Attempts, and Log or edit an attempt. The rules are in challenges.js;
+// Gym Log: the Challenges screens (steps 141-143): Overview, Spider, Graphs, Attempts, Log or edit an attempt, and My challenge levels. The rules are in challenges.js;
 // the spider and graph drawings are in challengecharts.js;
 // this file puts them on screen. app.js hands over what it owns with initChallenges. A bodyweight or height typed on the log screen only
 // turns the levels into figures to aim at: it is never saved.
-import { TESTS, testOf, LEVEL_NAMES, ensureLevels, levelsOf, levelText, resultText, parseResult, suggestLevel, attemptsOf, yearOf, yearsOf, bestOf, addAttempt, updateAttempt, deleteAttempt } from "./challenges.js";
+import { TESTS, testOf, LEVEL_NAMES, ensureLevels, levelsOf, levelText, resultText, parseResult, suggestLevel, attemptsOf, yearOf, yearsOf, bestOf, standardCount, levelStep, setTarget, resetLevels, addAttempt, updateAttempt, deleteAttempt } from "./challenges.js";
 import { spiderSvg, barsSvg, linesSvg, yearColour, TEST_COLOUR } from "./challengecharts.js";
 import { getUnit, setUnit, isImperial } from "./units.js";
 import { rowOf } from "./db.js";
@@ -62,7 +62,7 @@ function overview(attempts, years) {
     return '<div class="chitem"><span class="chnm">' + t.name + '</span><small class="chlv">' + levels.map((r) => LEVEL_NAMES[r.level][0] + " " + esc(levelText(t.id, r, unit))).join(" &middot; ") + "</small>" + lines + "</div>";
   }).join("");
   const sum = years.map((y) => {
-    const got = TESTS.filter((t) => bestOf(attempts, t.id, y)?.level > 0).length, not = TESTS.filter((t) => !bestOf(attempts, t.id, y)).length;
+    const got = standardCount(attempts, y), not = TESTS.filter((t) => !bestOf(attempts, t.id, y)).length;
     return "<b>" + y + ":</b> " + got + " of 7 at Standard or better, " + not + " not attempted";
   }).join("<br>");
   return '<div class="chsum">' + sum + "</div>" + rows;
@@ -120,7 +120,8 @@ export function renderChallenges() {
     (view.msg ? '<div class="chmsg">' + esc(view.msg) + "</div>" : "") +
     '<div class="chrow">' + TABS.map(([id, label]) => chip("tab", id, label, view.tab === id)).join("") + "</div>" +
     '<div class="chlbl">Years (tap to show or hide)</div><div class="chrow">' + all.map((y) => chip("year", y, y, view.years.has(y))).join("") + "</div>" +
-    body + (view.tab === "over" || view.tab === "list" ? '<button class="chgo" data-ch="log">Log an attempt</button>' : "") + "</div>";
+    body + (view.tab === "over" || view.tab === "list" ? '<button class="chgo" data-ch="log">Log an attempt</button>' : "") +
+    (view.tab === "over" ? '<button class="chwide" data-ch="levels">My challenge levels</button>' : "") + "</div>";
   wire({ back: C.goBack });
   C.app.querySelectorAll("[data-bar], [data-dot]").forEach((el) => {
     el.onclick = () => { const id = el.dataset.bar ?? el.dataset.dot; view.picked = view.picked === id ? null : id; C.render(); };
@@ -130,6 +131,7 @@ export function renderChallenges() {
     show: (v) => { if (!view.shown.delete(v)) view.shown.add(v); view.picked = null; C.render(); },
     year: (v) => { if (!view.years.has(v)) view.years.add(v); else if (years.length > 1) view.years.delete(v); view.msg = ""; view.picked = null; C.render(); },
     log: () => openForm(null),
+    levels: () => { resetAsked = false; view.msg = ""; C.go("chalLevels"); },
     edit: (id) => openForm(id),
   });
 }
@@ -257,4 +259,36 @@ export function renderChalLog() {
     keep: () => { f.confirm = false; C.render(); },
     yes: () => { C.saveDb(deleteAttempt(C.db(), f.id)); view.msg = "Attempt deleted."; C.go("challenges"); },
   });
+}
+
+// ---------- My challenge levels ----------
+let resetAsked = false;
+export function renderChalLevels() {
+  const person = C.curPerson(), unit = getUnit();
+  const cards = TESTS.map((t) => '<div class="chitem"><span class="chnm">' + t.name + "</span>" + levelsOf(C.db(), person, t.id).map((r) =>
+    '<div class="chlvrow"><span>' + LEVEL_NAMES[r.level] + "</span><button data-ch=\"less\" data-v=\"" + t.id + "|" + r.level + '" aria-label="Lower ' + t.name + " " + LEVEL_NAMES[r.level] + '">&minus;</button><b>' + esc(levelText(t.id, r, unit)) +
+    '</b><button data-ch="more" data-v="' + t.id + "|" + r.level + '" aria-label="Raise ' + t.name + " " + LEVEL_NAMES[r.level] + '">+</button></div>').join("") + "</div>").join("");
+  C.app.innerHTML = '<div class="chal">' + head("My levels", unitSwitch()) +
+    '<div class="chnote">Your own targets. The level you gave on a past attempt stays as it was.</div>' + cards +
+    (resetAsked
+      ? '<div class="chconfirm">Put all 21 levels back to the originals?<div class="chrow">' + chip("keep", "", "Keep mine") + '<button data-ch="yes" class="bad">Reset levels</button></div></div>'
+      : '<button class="chwide" data-ch="reset">Reset to the original levels</button>') + "</div>";
+  wire({ back: C.goBack });
+  const move = (v, dir) => {
+    const [testId, level] = v.split("|"), row = levelsOf(C.db(), person, testId)[level - 1];
+    C.saveDb(setTarget(C.db(), person, testId, Number(level), row.target + dir * levelStep(testId, getUnit())));
+    C.render();
+  };
+  bind({
+    less: (v) => move(v, -1), more: (v) => move(v, 1),
+    reset: () => { resetAsked = true; C.render(); },
+    keep: () => { resetAsked = false; C.render(); },
+    yes: () => { resetAsked = false; C.saveDb(resetLevels(C.db(), person)); C.render(); },
+  });
+}
+
+// The line under "Challenges" on Home: "" until there is an attempt this year.
+export function homeChallengeLine() {
+  const attempts = attemptsOf(C.db(), C.curPerson()), year = thisYear();
+  return attempts.some((a) => yearOf(a) === year) ? standardCount(attempts, year) + " of 7 at Standard+" : "";
 }

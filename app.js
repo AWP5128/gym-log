@@ -35,7 +35,7 @@ import { initGyms, renderGyms, renderGymEdit, renderGymItemAdd, renderGymItemEdi
 import { rep, pb, initReports, usePeriod, openProgress, openDaily, openPbs, renderReport, renderRepDet, renderPbs, renderPb } from "./reportscreens.js";
 import { initDaily, renderTargets, openTargets, targetsBack, targetsAll, homeStepsTile } from "./dailyscreens.js";
 import { targetsOf } from "./daily.js";
-import { initChallenges, openChallenges, renderChallenges, renderChalLog } from "./challengescreens.js";
+import { initChallenges, openChallenges, renderChallenges, renderChalLog, renderChalLevels, homeChallengeLine } from "./challengescreens.js";
 import {
   $, esc, optionsHtml, selectHtml, muted, ghostBtn, subHead, wire, blocks, tabsHtml, icon,
 } from "./ui.js";
@@ -250,14 +250,14 @@ document.addEventListener("visibilitychange", tick);
 // Where each screen's Back button (and the phone's back gesture) goes.
 const BACK = {
   setup: "start", edit: "setup", exercise: "start", pick: "exercise", circuitEdit: "start",
-  backup: "settings", signin: "settings", garmin: "backup", pb: "pbs", repdet: "report", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit", gymHidden: "gyms", targets: "settings", challenges: "home", chalLog: "challenges",
+  backup: "settings", signin: "settings", garmin: "backup", pb: "pbs", repdet: "report", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit", gymHidden: "gyms", targets: "settings", challenges: "home", chalLog: "challenges", chalLevels: "challenges",
 };
 const SCREENS = {
   circuit: renderCircuit, circuitSetup: renderCircuitSetup, circuitEdit: renderCircuitEdit,
   start: renderStart, exercise: renderExercise, pick: renderPick, setup: renderSetup,
   home: renderHome, activities: renderActivities, settings: renderSettings,
   edit: renderEdit, backup: renderBackup, signin: renderSignin, garmin: renderGarmin, report: renderReport, repdet: renderRepDet, pbs: renderPbs, pb: renderPb,
-  gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet, gymHidden: renderGymHidden, targets: renderTargets, challenges: renderChallenges, chalLog: renderChalLog,
+  gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet, gymHidden: renderGymHidden, targets: renderTargets, challenges: renderChallenges, chalLog: renderChalLog, chalLevels: renderChalLevels,
 };
 
 // The screens that show the bottom tabs, and where each tab goes.
@@ -265,7 +265,7 @@ const SCREENS = {
 const TAB_OF = {
   home: "home", start: "train", circuit: "train", circuitSetup: "train", circuitEdit: "train", exercise: "train", pick: "train", activities: "activities", report: "progress", repdet: "progress", pbs: "progress", pb: "progress",
   settings: "settings", setup: "settings", edit: "settings", backup: "settings", signin: "settings", garmin: "settings",
-  gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings", gymHidden: "settings", targets: "settings", challenges: "home", chalLog: "home",
+  gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings", gymHidden: "settings", targets: "settings", challenges: "home", chalLog: "home", chalLevels: "home",
 };
 const TAB_GO_SCREENS = { home: 1, start: 1, activities: 1, settings: 1 };
 const TAB_GO = { home: "home", train: "start", activities: "activities", progress: "report", settings: "settings" };
@@ -325,6 +325,7 @@ function renderHome() {
   const tiles = [["Training", "dumb", "start"], ["Progress", "chart", "progress"], ["Activities", "act", "activities"], ["Challenges", "target", "challenges"], ["Set up", "gear", "setup"], ["Coming soon", "plus", null]];
   const gymBox = '<div class="gymsel">' + selectHtml("gymSel", optionsHtml(gyms().map((g) => g.id), curGym(), (id) => esc(gymName(id)))) + "</div>";
   const o = overview(db, rep.overview);
+  const chLine = homeChallengeLine();
   const when = PERIOD_WORDS[rep.overview];
   app.innerHTML =
     headTop("Gym Log", gymBox) +
@@ -332,7 +333,7 @@ function renderHome() {
       ? '<div class="resume"><div class="t">Workout running<small>' + esc(sessionLabel(session)) + '</small></div><span class="tm" data-t="workout">' + formatTime(workoutElapsed(workout, Date.now())) + '</span><button id="resume">Resume</button></div>'
       : "") +
     '<div class="sec">Your fitness</div><div class="nav">' +
-    tiles.map(([label, ic, to], i) => '<button id="nav' + i + '"' + (to ? "" : ' class="ph"') + ">" + icon(ic) + "<span>" + label + "</span>" + "</button>").join("") + "</div>" +
+    tiles.map(([label, ic, to], i) => '<button id="nav' + i + '"' + (to ? "" : ' class="ph"') + ">" + icon(ic) + "<span>" + label + (label === "Challenges" && chLine ? "<small>" + chLine + "</small>" : "") + "</span>" + "</button>").join("") + "</div>" +
     '<div class="sec">Overview</div>' + L.chips("period", OVERVIEW_PERIODS.map(([id, label]) => [label, id === rep.overview, () => { usePeriod(id, periodKey(ukToday(), id)); render(); }]), "choices sm fit") + '<div class="stats">' +
     [["Strength", icon("dumb"), String(o.strength), "sessions " + when], ["Walking", icon("act"), distText(o.walkKm, getUnit()), (isImperial() ? kmText(o.walkKm) : miText(o.walkKm)) + " " + when],
       ["Activities", icon("chart"), String(o.activities), when], ["Personal bests", icon("trophy"), String(o.bests), when]]
