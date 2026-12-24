@@ -153,6 +153,14 @@ test("the field keys are read, and each daily figure is found by its name", () =
   assert.match(parseFieldKeys(JSON.stringify({ results: [{ error: "bad" }] })).error, /refused/);
 });
 
+test("field keys are read when the database answers with one result per measurement", () => {
+  // the shape `influx -format json -execute "SHOW FIELD KEYS"` really prints
+  const one = (name, fields) => ({ series: [{ name, columns: ["fieldKey", "fieldType"], values: fields.map((f) => [f, "integer"]) }] });
+  const k = parseFieldKeys(JSON.stringify({ results: [one("ActivityGPS", ["Altitude"]), one("DailyStats", ["totalSteps"]), one("SleepSummary", ["avgOvernightHrv"])] }));
+  assert.deepEqual(Object.keys(findDayFields(k)), ["steps", "hrv"]);
+  assert.match(parseFieldKeys(JSON.stringify({ results: [one("ActivityGPS", ["Altitude"]), { error: "bad" }] })).error, /refused/);
+});
+
 test("days are built from the answers: intensity counts vigorous minutes twice, and the last reading of a day wins", () => {
   const stats = dayRowsOf(answer(["totalSteps", "moderateIntensityMinutes", "vigorousIntensityMinutes"], [
     ["2026-12-01T00:00:00Z", 4000, 20, 5], ["2026-12-01T23:59:00Z", 4200, 20, 5], ["2026-12-02T00:00:00Z", 6000, null, null]]), ["totalSteps", "moderateIntensityMinutes", "vigorousIntensityMinutes"]);

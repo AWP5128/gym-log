@@ -41,6 +41,7 @@ const dayFigures = () => {
   if (k.error || k.status !== 0) return { error: "Could not ask the database which fields it has." };
   const keys = parseFieldKeys(k.stdout);
   if (keys.error) return { error: keys.error };
+  if (!Object.keys(keys).length) return { error: "The database listed no fields at all." };
   const found = findDayFields(keys);
   const missing = Object.keys(DAY_SOURCES).filter((n) => !found[n]);
   return { keys, found, missing };
@@ -133,6 +134,7 @@ if (wantDays) {
       for (const [name, field] of list) parts.push({ name, field, rows: d.rows });
     }
     days = buildDays(parts);
+    if (!days.length) console.log("WARNING: no daily totals at all since " + since + ". The file will have activities only.");
     console.log(`Daily totals for ${days.length} days. Found:`);
     showFields(f);
     if (dry) {

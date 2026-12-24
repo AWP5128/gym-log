@@ -105,10 +105,12 @@ const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
 export function parseFieldKeys(text) {
   let j;
   try { j = JSON.parse(text); } catch { return { error: "The database answer was not readable (not JSON)." }; }
-  const res = j?.results?.[0];
-  if (j?.error || res?.error) return { error: "The database refused the question: " + String(j?.error ?? res.error).slice(0, 120) };
+  const results = j?.results ?? [];
+  const bad = j?.error ?? results.find((r) => r?.error)?.error;
+  if (bad) return { error: "The database refused the question: " + String(bad).slice(0, 120) };
   const keys = {};
-  for (const s of res?.series ?? []) {
+  // the database may answer with one result per measurement, so every result is read, not only the first
+  for (const s of results.flatMap((r) => r?.series ?? [])) {
     const fi = (s.columns ?? []).indexOf("fieldKey");
     if (fi >= 0) keys[s.name] = (s.values ?? []).map((v) => v[fi]).filter((f) => typeof f === "string");
   }
