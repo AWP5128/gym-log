@@ -226,7 +226,6 @@ body.hastabs { padding-bottom: 88px; }
 .nav button .ic { color: var(--blue-ink); }
 .nav button.ph { border-style: dashed; box-shadow: none; background: transparent; color: var(--sub); font-weight: 600; }
 .nav button.ph .ic { color: var(--sub); }
-.nav .soon { margin-left: auto; padding: 2px 5px; border-radius: 6px; background: var(--tile); color: var(--sub); font-size: 0.65rem; font-weight: 700; }
 .resume { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 14px; background: var(--blue-soft); color: var(--blue-ink); }
 .resume .t { flex: 1; font-weight: 700; font-size: 0.95rem; }
 .resume .t small { display: block; color: var(--sub); font-weight: 400; font-size: 0.8rem; }
@@ -460,3 +459,47 @@ button.go.bad { background: var(--bad); border-color: var(--bad); color: #fff; }
 .stats .tile .val small.inl { display: inline; font-size: 0.9rem; font-weight: 400; margin: 0; }
 .pbar { display: flex; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 8px 0 4px; }
 .pbar i { display: block; height: 100%; }
+
+/* ---------- Challenges (step 141) ---------- */
+.chal button { margin: 0; width: auto; }
+.chal .dtunit { margin-left: auto; }
+.chrow, .chgrid { display: flex; gap: 5px; margin-top: 8px; }
+.chgrid { display: grid; grid-template-columns: repeat(4, 1fr); }
+.chal .chrow button, .chal .chgrid button { flex: 1; min-width: 0; height: 36px; padding: 0 2px; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+.chal .chrow button.on, .chal .chgrid button.on { background: var(--blue-soft); border: 2px solid var(--blue); color: var(--blue-ink); }
+.chal .chrow button.bad { color: var(--viz-8); border-color: var(--viz-8); }
+.chlbl { margin: 12px 0 0; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--sub); }
+.chsum { margin-top: 10px; font-size: 0.86rem; color: var(--sub); }
+.chsum b { color: var(--ink); }
+.chal .chitem { display: block; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 9px 12px; text-align: left; font-size: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.chnm { font-weight: 700; }
+.chr1 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.chitem small { display: block; margin-top: 2px; color: var(--sub); font-size: 0.78rem; }
+.chyl { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.88rem; }
+.chyl .chyy { width: 36px; color: var(--sub); font-weight: 700; font-size: 0.76rem; }
+.chyl b { min-width: 72px; }
+.chyl small { flex: 1; margin: 0; }
+.chna { color: var(--sub); font-style: italic; }
+.chpills { display: flex; gap: 3px; }
+.chpill { width: 22px; text-align: center; padding: 2px 0; border: 1px solid var(--line); border-radius: 7px; font-size: 0.72rem; color: var(--sub); }
+.chpill.f { color: #fff; border-color: transparent; font-weight: 700; }
+.chpill.l1 { background: var(--viz-4); }
+.chpill.l2 { background: var(--viz-1); }
+.chpill.l3 { background: var(--viz-6); }
+.chal .chgo { display: block; width: 100%; height: 46px; margin-top: 12px; padding: 0; font-size: 1rem; font-weight: 700; background: var(--blue); border-color: var(--blue); color: #fff; }
+.chal .chgo:disabled { opacity: 0.45; }
+.chal .chdel { display: block; width: 100%; margin-top: 10px; padding: 10px; font-size: 0.95rem; background: transparent; color: var(--viz-8); border-color: var(--viz-8); }
+.chfld { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.chal .chfld input { flex: 1; width: 100%; min-width: 0; box-sizing: border-box; height: 42px; padding: 0 10px; font-size: 1rem; text-align: left; }
+.chfld span { min-width: 46px; color: var(--sub); font-size: 0.85rem; }
+.chtwo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.chhelp { margin-top: 8px; padding: 8px 10px; background: var(--blue-soft); border-radius: 10px; font-size: 0.78rem; color: var(--sub); }
+.chlvs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px; }
+.chal .chlvs button { padding: 6px 2px; min-height: 66px; font-size: 0.74rem; line-height: 1.2; }
+.chlvs b { display: block; font-size: 0.85rem; }
+.chlvs small { display: block; margin-top: 2px; color: var(--sub); font-size: 0.66rem; }
+.chlvs em { display: block; font-style: normal; font-weight: 700; font-size: 0.6rem; color: var(--green); }
+.chal .chlvs button.on { border: 2px solid var(--blue); background: var(--blue-soft); }
+.chnote { margin-top: 8px; font-size: 0.78rem; color: var(--sub); }
+.chmsg { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: var(--blue-soft); font-size: 0.82rem; }
+.chconfirm { margin-top: 10px; font-size: 0.9rem; }

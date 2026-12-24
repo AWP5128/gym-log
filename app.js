@@ -35,6 +35,7 @@ import { initGyms, renderGyms, renderGymEdit, renderGymItemAdd, renderGymItemEdi
 import { rep, pb, initReports, usePeriod, openProgress, openDaily, openPbs, renderReport, renderRepDet, renderPbs, renderPb } from "./reportscreens.js";
 import { initDaily, renderTargets, openTargets, targetsBack, targetsAll, homeStepsTile } from "./dailyscreens.js";
 import { targetsOf } from "./daily.js";
+import { initChallenges, openChallenges, renderChallenges, renderChalLog } from "./challengescreens.js";
 import {
   $, esc, optionsHtml, selectHtml, muted, ghostBtn, subHead, wire, blocks, tabsHtml, icon,
 } from "./ui.js";
@@ -249,14 +250,14 @@ document.addEventListener("visibilitychange", tick);
 // Where each screen's Back button (and the phone's back gesture) goes.
 const BACK = {
   setup: "start", edit: "setup", exercise: "start", pick: "exercise", circuitEdit: "start",
-  backup: "settings", signin: "settings", garmin: "backup", pb: "pbs", repdet: "report", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit", gymHidden: "gyms", targets: "settings",
+  backup: "settings", signin: "settings", garmin: "backup", pb: "pbs", repdet: "report", gyms: "settings", gymEdit: "gyms", gymAdd: "gyms", gymItemAdd: "gymEdit", gymItemEdit: "gymEdit", gymSet: "gymEdit", gymHidden: "gyms", targets: "settings", challenges: "home", chalLog: "challenges",
 };
 const SCREENS = {
   circuit: renderCircuit, circuitSetup: renderCircuitSetup, circuitEdit: renderCircuitEdit,
   start: renderStart, exercise: renderExercise, pick: renderPick, setup: renderSetup,
   home: renderHome, activities: renderActivities, settings: renderSettings,
   edit: renderEdit, backup: renderBackup, signin: renderSignin, garmin: renderGarmin, report: renderReport, repdet: renderRepDet, pbs: renderPbs, pb: renderPb,
-  gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet, gymHidden: renderGymHidden, targets: renderTargets,
+  gyms: renderGyms, gymEdit: renderGymEdit, gymAdd: renderGymAdd, gymItemAdd: renderGymItemAdd, gymItemEdit: renderGymItemEdit, gymSet: renderGymSet, gymHidden: renderGymHidden, targets: renderTargets, challenges: renderChallenges, chalLog: renderChalLog,
 };
 
 // The screens that show the bottom tabs, and where each tab goes.
@@ -264,7 +265,7 @@ const SCREENS = {
 const TAB_OF = {
   home: "home", start: "train", circuit: "train", circuitSetup: "train", circuitEdit: "train", exercise: "train", pick: "train", activities: "activities", report: "progress", repdet: "progress", pbs: "progress", pb: "progress",
   settings: "settings", setup: "settings", edit: "settings", backup: "settings", signin: "settings", garmin: "settings",
-  gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings", gymHidden: "settings", targets: "settings",
+  gyms: "settings", gymEdit: "settings", gymAdd: "settings", gymItemAdd: "settings", gymItemEdit: "settings", gymSet: "settings", gymHidden: "settings", targets: "settings", challenges: "home", chalLog: "home",
 };
 const TAB_GO_SCREENS = { home: 1, start: 1, activities: 1, settings: 1 };
 const TAB_GO = { home: "home", train: "start", activities: "activities", progress: "report", settings: "settings" };
@@ -315,12 +316,13 @@ function commonSplit(list, expanded, id, small = false) {
 const headTop = (title, extra = "") => '<div class="head top"><div class="headrow">' + (title ? "<h1>" + esc(title) + "</h1>" : "") + extra + "</div></div>";
 initReports({ app, db: () => db, go, goBack, render, headTop });
 initDaily({ app, db: () => db, go, goBack, render, curPerson });
+initChallenges({ app, db: () => db, saveDb, go, goBack, render, curPerson, canSeed: () => !SYNC.enabled || !!syncState.cursor });
 initGyms({ app, db: () => db, sets: () => sets, go, goBack, render, saveDb, gymById, gymName, gyms, curGym, curPerson, curDefaultGym, gymsView, chooseGym });
 initData({ afterSignIn: () => scheduleSync(500), app, db: () => db, sets: () => sets, go, goBack, render, saveDb, curGym, curPerson, gymsView, wholeStore, screen: () => screen, getLastSync: () => lastSync });
 
 function renderHome() {
   const L = blocks();
-  const tiles = [["Training", "dumb", "start"], ["Progress", "chart", "progress"], ["Activities", "act", "activities"], ["Goals", "target", null], ["Set up", "gear", "setup"], ["Coming soon", "plus", null]];
+  const tiles = [["Training", "dumb", "start"], ["Progress", "chart", "progress"], ["Activities", "act", "activities"], ["Challenges", "target", "challenges"], ["Set up", "gear", "setup"], ["Coming soon", "plus", null]];
   const gymBox = '<div class="gymsel">' + selectHtml("gymSel", optionsHtml(gyms().map((g) => g.id), curGym(), (id) => esc(gymName(id)))) + "</div>";
   const o = overview(db, rep.overview);
   const when = PERIOD_WORDS[rep.overview];
@@ -330,12 +332,12 @@ function renderHome() {
       ? '<div class="resume"><div class="t">Workout running<small>' + esc(sessionLabel(session)) + '</small></div><span class="tm" data-t="workout">' + formatTime(workoutElapsed(workout, Date.now())) + '</span><button id="resume">Resume</button></div>'
       : "") +
     '<div class="sec">Your fitness</div><div class="nav">' +
-    tiles.map(([label, ic, to], i) => '<button id="nav' + i + '"' + (to ? "" : ' class="ph"') + ">" + icon(ic) + "<span>" + label + "</span>" + (label === "Goals" ? '<span class="soon">SOON</span>' : "") + "</button>").join("") + "</div>" +
+    tiles.map(([label, ic, to], i) => '<button id="nav' + i + '"' + (to ? "" : ' class="ph"') + ">" + icon(ic) + "<span>" + label + "</span>" + "</button>").join("") + "</div>" +
     '<div class="sec">Overview</div>' + L.chips("period", OVERVIEW_PERIODS.map(([id, label]) => [label, id === rep.overview, () => { usePeriod(id, periodKey(ukToday(), id)); render(); }]), "choices sm fit") + '<div class="stats">' +
     [["Strength", icon("dumb"), String(o.strength), "sessions " + when], ["Walking", icon("act"), distText(o.walkKm, getUnit()), (isImperial() ? kmText(o.walkKm) : miText(o.walkKm)) + " " + when],
       ["Activities", icon("chart"), String(o.activities), when], ["Personal bests", icon("trophy"), String(o.bests), when]]
       .map(([label, ic, val, sub], i) => '<button class="tile" id="stat' + i + '">' + ic + '<span class="cap">' + label + '</span><span class="val">' + val + '</span><small>' + sub + "</small></button>").join("") + homeStepsTile(rep.overview, rep.key) + "</div>";
-  tiles.forEach(([, , to], i) => { if (to) $("nav" + i).onclick = () => (to === "progress" ? openProgress() : go(to)); });
+  tiles.forEach(([, , to], i) => { if (to) $("nav" + i).onclick = () => (to === "progress" ? openProgress() : to === "challenges" ? openChallenges() : go(to)); });
   TILE_TYPES.forEach((types, i) => { $("stat" + i).onclick = () => drill(types); });
   $("stat3").onclick = () => openPbs("home");
   if ($("stat4")) $("stat4").onclick = () => openDaily();
