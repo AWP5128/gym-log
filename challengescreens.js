@@ -1,7 +1,9 @@
 // Gym Log: the Challenges screens (step 141): Overview, Attempts, and Log or edit an attempt. The rules are in challenges.js;
-// this file draws them. app.js hands over what it owns with initChallenges. A bodyweight or height typed on the log screen only
+// the spider and graph drawings are in challengecharts.js;
+// this file puts them on screen. app.js hands over what it owns with initChallenges. A bodyweight or height typed on the log screen only
 // turns the levels into figures to aim at: it is never saved.
 import { TESTS, testOf, LEVEL_NAMES, ensureLevels, levelsOf, levelText, resultText, parseResult, suggestLevel, attemptsOf, yearOf, yearsOf, bestOf, addAttempt, updateAttempt, deleteAttempt } from "./challenges.js";
+import { spiderSvg, barsSvg, linesSvg, yearColour, TEST_COLOUR } from "./challengecharts.js";
 import { getUnit, setUnit, isImperial } from "./units.js";
 import { rowOf } from "./db.js";
 import { ukToday } from "./reports.js";
@@ -12,7 +14,7 @@ import { esc, wire } from "./ui.js";
 const C = {};
 export const initChallenges = (ctx) => Object.assign(C, ctx);   // { app, db, saveDb, go, goBack, render, curPerson, canSeed }
 
-const view = { tab: "over", years: null, msg: "" };
+const view = { tab: "over", years: null, msg: "", shown: new Set(TESTS.map((t) => t.id)), picked: null };
 let form = null;                 // the attempt being typed
 const help = { bw: "", ht: "" }; // this visit only, never saved
 const TABS = [["over", "Overview"], ["spider", "Spider"], ["graph", "Graphs"], ["list", "Attempts"]];
@@ -25,7 +27,7 @@ const num = (text) => { const s = String(text).trim().replace(",", "."); return 
 // Home tile: the screen starts on the Overview of this year. The levels are written the first time, but only once this phone has
 // heard from the database (canSeed), so default levels can never overwrite ones changed on another device.
 export function openChallenges() {
-  Object.assign(view, { tab: "over", years: new Set([thisYear()]), msg: "" });
+  Object.assign(view, { tab: "over", years: new Set([thisYear()]), msg: "", picked: null });
   const person = C.curPerson();
   if (C.canSeed() && rowOf(C.db(), "person", { id: person })) {
     const next = ensureLevels(C.db(), person);
@@ -79,22 +81,54 @@ function attemptList(attempts, years) {
   }).join("");
 }
 
+// ---------- Spider and Graphs ----------
+const allLevels = () => Object.fromEntries(TESTS.map((t) => [t.id, levelsOf(C.db(), C.curPerson(), t.id)]));
+const key = (colour, text) => '<span><i style="background:' + colour + '"></i>' + text + "</span>";
+
+function spider(attempts, years) {
+  const missing = years.flatMap((y) => TESTS.filter((t) => !bestOf(attempts, t.id, y)).map((t) => t.short + (years.length > 1 ? " " + y : "")));
+  return '<div class="chchart">' + spiderSvg(attempts, allLevels(), years) + "</div>" +
+    '<div class="chkey">' + years.map((y) => key(yearColour(y), y)).join("") + "<span>open dot = not attempted</span></div>" +
+    '<div class="chnote">Standard, Elite and Pro are the three rings. Pull-ups, bench, 800 m and plank sit between rings by how close the result is to the next level; deadlift, jump and carry sit on the level you gave.</div>' +
+    (missing.length ? '<div class="chnote">Not attempted: ' + missing.join(", ") + "</div>" : "");
+}
+
+function graphs(attempts, years) {
+  const one = years.length === 1, unit = getUnit();
+  const words = (a) => "<b>" + testOf(a.testId).name + "</b> &middot; " + resultText(a.testId, a.result, unit) + " &middot; " + dmy(a.day) + " &middot; " + (a.level ? LEVEL_NAMES[a.level] : "below Standard");
+  let read = one ? "Tap a bar to read it" : "Tap a dot to read it";
+  if (one && view.picked && view.shown.has(view.picked)) {
+    const best = bestOf(attempts, view.picked, years[0]);
+    read = best ? words(best) : "<b>" + testOf(view.picked).name + "</b> &middot; not attempted in " + years[0];
+  } else if (!one) {
+    const a = attempts.find((x) => x.id === view.picked && view.shown.has(x.testId) && years.includes(yearOf(x)));
+    if (a) read = words(a);
+  }
+  return '<div class="chlbl">Tests (tap to show or hide)</div><div class="chgrid">' + TESTS.map((t) => chip("show", t.id, '<i style="background:' + TEST_COLOUR[t.id] + '"></i>' + t.short, view.shown.has(t.id))).join("") + "</div>" +
+    '<div class="chread">' + read + '</div><div class="chchart">' + (one ? barsSvg(attempts, allLevels(), years[0], view.shown, view.picked) : linesSvg(attempts, allLevels(), years, view.shown, view.picked)) + "</div>" +
+    '<div class="chnote chfix">' + (one ? "One year: the best attempt at each test. Height is the level reached; a dashed stub = not attempted." : "Several years: a dot for every attempt, joined in date order. A line that drops is a decline.") + "</div>";
+}
+
 export function renderChallenges() {
   const attempts = attemptsOf(C.db(), C.curPerson()), all = yearsOf(attempts, thisYear());
   view.years ??= new Set([thisYear()]);
   const years = all.filter((y) => view.years.has(y));
   if (!years.length) { years.push(thisYear()); view.years.add(thisYear()); }
   const body = view.tab === "over" ? overview(attempts, years) : view.tab === "list" ? attemptList(attempts, years)
-    : '<div class="chnote">Coming in the next step.</div>';
+    : view.tab === "spider" ? spider(attempts, years) : graphs(attempts, years);
   C.app.innerHTML = '<div class="chal">' + head("Challenges", unitSwitch()) +
     (view.msg ? '<div class="chmsg">' + esc(view.msg) + "</div>" : "") +
     '<div class="chrow">' + TABS.map(([id, label]) => chip("tab", id, label, view.tab === id)).join("") + "</div>" +
     '<div class="chlbl">Years (tap to show or hide)</div><div class="chrow">' + all.map((y) => chip("year", y, y, view.years.has(y))).join("") + "</div>" +
-    body + '<button class="chgo" data-ch="log">Log an attempt</button></div>';
+    body + (view.tab === "over" || view.tab === "list" ? '<button class="chgo" data-ch="log">Log an attempt</button>' : "") + "</div>";
   wire({ back: C.goBack });
+  C.app.querySelectorAll("[data-bar], [data-dot]").forEach((el) => {
+    el.onclick = () => { const id = el.dataset.bar ?? el.dataset.dot; view.picked = view.picked === id ? null : id; C.render(); };
+  });
   bind({
-    tab: (v) => { view.tab = v; view.msg = ""; C.render(); },
-    year: (v) => { if (!view.years.has(v)) view.years.add(v); else if (years.length > 1) view.years.delete(v); view.msg = ""; C.render(); },
+    tab: (v) => { view.tab = v; view.msg = ""; view.picked = null; C.render(); },
+    show: (v) => { if (!view.shown.delete(v)) view.shown.add(v); view.picked = null; C.render(); },
+    year: (v) => { if (!view.years.has(v)) view.years.add(v); else if (years.length > 1) view.years.delete(v); view.msg = ""; view.picked = null; C.render(); },
     log: () => openForm(null),
     edit: (id) => openForm(id),
   });
