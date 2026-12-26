@@ -18,14 +18,14 @@ const COLS = {
   },
   personal_setup: { personId: "t", gymId: "t", exerciseId: "t", dayType: "t", warmup: "j", working: "j", notes: "t", never: "b", use: "t", singleLimb: "b" },
   circuit: { id: "t", personId: "t", gymId: "t", name: "t", rounds: "i" },
-  circuit_exercise: { id: "t", circuitId: "t", personId: "t", position: "i", exerciseId: "t", reps: "j", weight: "n" },
+  circuit_exercise: { id: "t", circuitId: "t", personId: "t", position: "i", exerciseId: "t", reps: "j", weight: "n", seconds: "i", metres: "n" },
   circuit_run: { id: "t", circuitId: "t", personId: "t", date: "d", status: "t", elapsedS: "n", skipped: "j" },
   workout: { id: "t", personId: "t", gymId: "t", date: "d", start: "s", end: "s" },
   workout_type: { id: "t", workoutId: "t", exerciseTypeId: "t", dayType: "t", start: "s", end: "s" },
   workout_exercise: { id: "t", workoutTypeId: "t", exerciseId: "t", distance: "n", avgHeartRate: "n", zoneMinutes: "j", watts: "n", level: "n", start: "s", end: "s" },
   logged_set: {
     id: "t", seq: "i", personId: "t", workoutExerciseId: "t", exerciseId: "t", gymId: "t", time: "s", weight: "n", reps: "n",
-    repsLeft: "n", repsRight: "n", minutes: "n", unit: "t", mode: "t", manual: "b", circuitRunId: "t", round: "i",
+    repsLeft: "n", repsRight: "n", minutes: "n", unit: "t", mode: "t", manual: "b", circuitRunId: "t", round: "i", distance: "n", watts: "n", isInterval: "b",
   },
   garmin_activity: {
     id: "t", personId: "t", garminId: "t", activityType: "t", name: "t", start: "s", end: "s", durationS: "n", distanceM: "n",

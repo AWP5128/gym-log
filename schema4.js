@@ -28,7 +28,7 @@
 //                     a machine with notes only has one row with dayType null
 //   Circuits (step 129; personal: each person's own circuits at a gym)
 //     circuit         { id, personId, gymId, name, rounds }                      a circuit: its exercises are done in turn, then round again
-//     circuit_exercise{ id, circuitId, personId, position, exerciseId, reps, weight? }   reps = the reps planned for each round, e.g. [10, 10, 8, 8, 6];
+//     circuit_exercise{ id, circuitId, personId, position, exerciseId, reps, weight?, seconds?, metres? }   a cardio machine has one of seconds or metres   reps = the reps planned for each round, e.g. [10, 10, 8, 8, 6];
 //                                                                                weight = the starting weight (the gym's unit), blank for none
 //     circuit_run     { id (circuitId:date), circuitId, personId, date, status, elapsedS, skipped? }   one go at a circuit on a day: status "paused" or
 //                     "done" (finished, or finished early); elapsedS = seconds on the clock; skipped = ["circuitExerciseId:round", ...] left out.
@@ -40,7 +40,8 @@
 //                     the cardio fields are blank (null) until there is data. A cardio entry is one logged_set (minutes) per
 //                     machine per day, and its distance (METRES, whatever unit the machine shows), average watts and its
 //                     start and end times (end = start + the duration, which is the logged_set's minutes) sit here
-//     logged_set      { id (person:time:exercise), seq, personId, workoutExerciseId, exerciseId, gymId, time, weight, reps, repsLeft, repsRight, minutes, unit, mode, circuitRunId?, round? }
+//     logged_set      { id (person:time:exercise), seq, personId, workoutExerciseId, exerciseId, gymId, time, weight, reps, repsLeft, repsRight, minutes, unit, mode, circuitRunId?, round?, distance?, watts?, isInterval? }
+//                     (the last three: a cardio entry done in a circuit, kept on the set itself; step 144)
 //                     (reps is the total; repsLeft and repsRight, both or neither, are the reps on each leg of a single-leg set: step 85)
 //                     seq is the place in the old flat list. A typed-in best from before the app is a manual
 //                     logged_set: { id, personId, gymId, exerciseId, manual: true, weight, reps, time: null }.
@@ -168,6 +169,7 @@ export function setTables(personId, sets, groupOf) {
   const workouts = new Map();
   const wtypes = new Map();
   const wexes = new Map();
+  const onlyIntervals = new Set();   // workout_exercise rows made by circuit entries alone: a later normal entry fills them
   const loggedSets = [];
   const setIds = new Map();
   const exerciseIds = [];
@@ -196,14 +198,27 @@ export function setTables(personId, sets, groupOf) {
     if (s.time > wt.end) wt.end = s.time;
     if (wt.dayType === null && s.mode) wt.dayType = s.mode;
     const weid = wtid + ":" + s.exerciseId;
-    if (!wexes.has(weid)) {
+    const interval = s.isInterval === true;
+    const own = {
+      distance: Number.isFinite(s.distance) ? s.distance : null, watts: Number.isFinite(s.watts) ? s.watts : null,
+      start: typeof s.start === "string" ? s.start : null, end: typeof s.end === "string" ? s.end : null,
+    };
+    const wex = wexes.get(weid);
+    if (!wex) {
       wexes.set(weid, {
         id: weid, workoutTypeId: wtid, exerciseId: s.exerciseId,
-        // a cardio entry (one per machine per day) keeps its distance (metres) and watts here; weights have none
-        distance: Number.isFinite(s.distance) ? s.distance : null, avgHeartRate: null, zoneMinutes: null,
-        watts: Number.isFinite(s.watts) ? s.watts : null, level: null,
-        start: typeof s.start === "string" ? s.start : null, end: typeof s.end === "string" ? s.end : null,
+        // a cardio entry (one per machine per day) keeps its distance (metres) and watts here; weights have none.
+        // Circuit entries keep theirs on the set; here they only give the start and end (for matching the watch).
+        distance: interval ? null : own.distance, avgHeartRate: null, zoneMinutes: null,
+        watts: interval ? null : own.watts, level: null, start: own.start, end: own.end,
       });
+      if (interval) onlyIntervals.add(weid);
+    } else if (onlyIntervals.has(weid)) {
+      if (!interval) { Object.assign(wex, own); onlyIntervals.delete(weid); }
+      else {
+        if (own.start && (!wex.start || own.start < wex.start)) wex.start = own.start;
+        if (own.end && (!wex.end || own.end > wex.end)) wex.end = own.end;
+      }
     }
     // a set's id comes from who, when and what, so it stays the same however the list changes and differs between phones
     const base = personId + ":" + s.time + ":" + s.exerciseId;
@@ -213,6 +228,7 @@ export function setTables(personId, sets, groupOf) {
       id: dup ? base + "#" + dup : base, seq, personId, workoutExerciseId: weid, exerciseId: s.exerciseId, gymId, time: s.time,
       weight: s.weight, reps: s.reps, repsLeft: s.repsLeft, repsRight: s.repsRight, minutes: s.minutes, unit: s.unit, mode: s.mode,
       circuitRunId: s.circuitRunId, round: s.round,
+      ...(interval ? { distance: own.distance, watts: own.watts, isInterval: true } : {}),
     }));
   }
   return {
@@ -466,12 +482,19 @@ export function fromV4(v4) {
   const cardio = new Map(t.workout_exercise.map((w) => [w.id, w]));
   const finite = (v) => (Number.isFinite(v) ? v : undefined);
   const sets = t.logged_set.filter((r) => !r.manual).sort((a, b) => a.seq - b.seq)
-    .map((r) => clean({
-      exerciseId: r.exerciseId, time: r.time, weight: r.weight, reps: r.reps, repsLeft: r.repsLeft, repsRight: r.repsRight, minutes: r.minutes,
-      distance: finite(cardio.get(r.workoutExerciseId)?.distance), watts: finite(cardio.get(r.workoutExerciseId)?.watts),
-      start: cardio.get(r.workoutExerciseId)?.start ?? undefined, end: cardio.get(r.workoutExerciseId)?.end ?? undefined, unit: r.unit,
-      mode: r.mode, gymId: r.gymId, circuitRunId: r.circuitRunId ?? undefined, round: r.round ?? undefined,
-    }));
+    .map((r) => {
+      // a circuit entry carries its own distance and watts, and its start and end follow from when it was logged
+      const own = r.isInterval === true;
+      const w = own ? null : cardio.get(r.workoutExerciseId);
+      return clean({
+        exerciseId: r.exerciseId, time: r.time, weight: r.weight, reps: r.reps, repsLeft: r.repsLeft, repsRight: r.repsRight, minutes: r.minutes,
+        distance: finite(own ? r.distance : w?.distance), watts: finite(own ? r.watts : w?.watts),
+        start: own ? new Date(Date.parse(r.time) - Math.round(r.minutes * 60000)).toISOString() : w?.start ?? undefined,
+        end: own ? new Date(r.time).toISOString() : w?.end ?? undefined,
+        isInterval: own ? true : undefined, unit: r.unit,
+        mode: r.mode, gymId: r.gymId, circuitRunId: r.circuitRunId ?? undefined, round: r.round ?? undefined,
+      });
+    });
   return { store, sets };
 }
 

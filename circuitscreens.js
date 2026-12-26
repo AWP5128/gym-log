@@ -10,6 +10,7 @@ import {
 import { putSets, dropRows, rowsOf } from "./db.js";
 import { makeSet, markDone, unmarkDone, defaultsFor, setGym } from "./log.js";
 import { listKindOf, LIST_KINDS } from "./gym.js";
+import { isCardio, makeCardioSet, chooseDuration, entryBoxes, describeTime, toMetres, fromMetres } from "./cardio.js";
 import { ANY_DAY_SUPERSET } from "./superset.js";
 import { ukToday } from "./reports.js";
 import { formatTime } from "./timer.js";
@@ -22,6 +23,12 @@ const today = () => ukToday();
 const exOf = (id) => H.exList().find((e) => e.id === id);
 const nameOf = (id) => exOf(id)?.name ?? "Removed exercise";
 const unitOf = (id) => exOf(id)?.unit ?? "kg";
+const isMachine = (id) => { const e = exOf(id); return !!e && isCardio(e); };
+// "2:00" for a time target, "500 m" or "1.5 km" for a distance target.
+const mmss = (s) => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const targetText = (e) => (e.seconds ? mmss(e.seconds) : fromMetres(e.metres, unitOf(e.exerciseId)) + " " + unitOf(e.exerciseId));
+const startTarget = (unit) => (unit === "m" ? 500 : toMetres(1, unit));
+const targetStep = (unit) => (unit === "m" ? 100 : toMetres(0.25, unit));
 const SESSION_LABEL = { legs: "Legs", arms: "Arms", abs: "Abs", cardio: "Cardio" };
 // The sessions an exercise normally belongs to: its own group, and pull-ups also on legs and arms days.
 const groupsOf = (id) => { const e = exOf(id); return e ? [e.group, ...(ANY_DAY_SUPERSET.includes(id) ? ["legs", "arms"] : [])] : []; };
@@ -68,11 +75,16 @@ export function circuitsBlock(L) {
 }
 
 // ---------- The logging grid ----------
-const S = { id: null, cell: null, reps: null, wt: null, base: 0, t0: 0, confirm: false, justDone: false };
+const S = { id: null, cell: null, reps: null, wt: null, base: 0, t0: 0, confirm: false, justDone: false, box: {}, cellT0: 0, held: null };
+const emptyBox = () => ({ min: "", sec: "", dist: "", watts: "" });
+const cellSeconds = () => (Date.now() - S.cellT0) / 1000;
+// The big clock of a machine: counts down to a time target then shows the time over it; counts up for a distance target.
+const machineClock = (seconds) => { const s = cellSeconds(); return !seconds ? mmss(s) : s <= seconds ? mmss(Math.ceil(seconds - s)) : "+" + mmss(s - seconds); };
 
 export function openCircuit(id) {
   const run = runToday(id);
   Object.assign(S, { id, cell: null, reps: null, wt: null, base: run?.elapsedS ?? 0, t0: Date.now(), confirm: false, justDone: false });
+  S.cell = null;
   H.go("circuit");
 }
 const elapsedS = () => S.base + (Date.now() - S.t0) / 1000;
@@ -87,6 +99,8 @@ export const circuitLive = () => {
 export function circuitTick() {
   const el = document.querySelector("[data-cc]");
   if (el) el.textContent = formatTime(elapsedS() * 1000);
+  const m = document.querySelector("[data-cm]");
+  if (m) m.textContent = machineClock(Number(m.dataset.cm));
 }
 
 // Everything one tap changes is one change of the tables: the set list, the run's row, and the "done today" marks. `sets` (the new set list) and `skipped`
@@ -159,9 +173,33 @@ function undoCell(v, p) {
   const all = H.sets();
   const target = [...runSets(all, v.id, today())].reverse().find((s) => s.exerciseId === e.exerciseId && s.round === c.round);
   commit({ sets: all.filter((s) => s !== target) });
+  if (target) restore({ index: c.index }, target, c.round);
+}
+// One round on a machine: the time typed, else the machine clock; the distance typed, else the target of a distance round.
+function logMachine(v, p) {
+  const { index, round } = p.next;
+  const e = v.exercises[index];
+  const ex = exOf(e.exerciseId);
+  const n = (t) => { const x = Number(String(t).replace(",", ".")); return String(t).trim() && x > 0 ? x : null; };
+  const duration = chooseDuration(n(S.box.min), n(S.box.sec), Math.max(1000, Date.now() - S.cellT0));
+  const distance = n(S.box.dist) ?? (e.metres ? fromMetres(e.metres, ex.unit) : null);
+  const set = makeCardioSet({ exerciseId: e.exerciseId, minutes: duration.minutes, distance, unit: ex.unit, watts: ex.watts === false ? undefined : n(S.box.watts), gymId: H.curGym(), circuitRunId: runId(v.id, today()), round });
+  S.confirm = false;
+  commit({ sets: [...H.sets(), set] });
+  H.render();
+}
+// What was in the boxes for an entry that is undone, so it can be corrected and logged again.
+function restore(e, set, round) {
+  S.cell = e.index + ":" + round;
+  if (set.isInterval) {
+    const b = entryBoxes(set, unitOf(set.exerciseId));
+    S.box = { min: String(b.min), sec: String(b.sec), dist: String(b.distance), watts: String(b.watts) };
+    S.cellT0 = Date.now() - set.minutes * 60000;
+  } else { S.reps = set.reps; S.wt = Number.isFinite(set.weight) && set.weight > 0 ? set.weight : null; }
 }
 function leaveCircuit() {
   const run = runToday(S.id);
+  if (S.cell) S.held = { id: S.id, cell: S.cell, ms: Date.now() - S.cellT0, box: S.box };
   if (run && run.status !== "done") commit({});   // keeps the time
   H.go("start");
 }
@@ -176,7 +214,11 @@ export function renderCircuit() {
   const p = progress(v, run, sets);
   const live = run?.status !== "done" && !p.finished;
   const nextKey = p.next ? p.next.index + ":" + p.next.round : null;
-  if (S.cell !== nextKey) { S.cell = nextKey; S.reps = null; S.wt = null; }
+  if (S.cell !== nextKey) {
+    S.cell = nextKey; S.reps = null; S.wt = null; S.box = emptyBox(); S.cellT0 = Date.now();
+    if (S.held && S.held.id === S.id && S.held.cell === nextKey) { S.cellT0 = Date.now() - S.held.ms; S.box = S.held.box; }
+    S.held = null;
+  }
   const total = cellCount(v);
   const grid = '<table class="cxgrid"><tr><th></th>' + Array.from({ length: v.rounds }, (_, r) => "<th>R" + (r + 1) + "</th>").join("") + "</tr>" +
     v.exercises.map((e, i) => '<tr><td class="nm">' + (i + 1) + " " + esc(nameOf(e.exerciseId)) + "</td>" +
@@ -192,8 +234,13 @@ export function renderCircuit() {
   if (!p.next) {
     const mineSets = runSets(sets, v.id, today());
     const reps = mineSets.reduce((t, s) => t + (s.reps || 0), 0);
+    const machines = mineSets.filter((s) => s.isInterval);
+    const strength = mineSets.length - machines.length;
     head += '<div class="sub">All rounds done</div></div>';
-    body = '<div class="cxcard"><div class="cxfin">&#10003; Circuit complete<br><span class="sub">' + mineSets.length + " sets &middot; " + reps + " reps &middot; " + formatTime(elapsedS() * 1000) + "</span></div>" +
+    body = '<div class="cxcard"><div class="cxfin">&#10003; Circuit complete<br><span class="sub">' + (strength ? strength + " sets &middot; " + reps + " reps &middot; " : "") + formatTime(elapsedS() * 1000) + "</span></div>" +
+      (machines.length ? '<div class="cxdone">' + machines.map((s) => '<div><span>' + esc(nameOf(s.exerciseId)) + " &middot; round " + s.round + "</span><span>" + mmss(s.minutes * 60 + 0.001) +
+        (s.distance > 0 ? " &middot; " + fromMetres(s.distance, unitOf(s.exerciseId)) + " " + esc(unitOf(s.exerciseId)) : "") + "</span></div>").join("") +
+        '</div><div class="sub">Saved as separate cardio entries. Intervals do not count as speed or watts bests.</div>' : "") +
       '<div class="cxrow">' + btn("undo", "&#8630; Undo last") + btn("exit", "Back to Training", "go") + "</div></div>";
   } else {
     const { index, round } = p.next;
@@ -204,21 +251,30 @@ export function renderCircuit() {
     const wt = S.wt ?? plan.weight;
     const last = index === v.exercises.length - 1 && round === v.rounds;
     head += '<div class="sub">Round ' + round + " of " + v.rounds + " &middot; exercise " + (index + 1) + " of " + v.exercises.length + (run?.status === "done" ? " &middot; finished early" : "") + "</div></div>";
-    body = '<div class="cxcard"><div class="cxnow"><b>' + esc(nameOf(e.exerciseId)) + "</b> &middot; plan " + plan.reps + (plan.weight !== null ? " &times; " + plan.weight + " " + esc(ex?.unit ?? "kg") : "") + "</div>" +
-      '<div class="cxctl"><div><div class="cxstep">' + btn("repsDown", "&minus;", "step") + "<b>" + reps + "</b>" + btn("repsUp", "+", "step") + '</div><div class="sub">reps</div></div>' +
-      (wt !== null ? '<div><div class="cxstep">' + btn("wtDown", "&minus;", "step") + '<b class="w">' + wt + "</b>" + btn("wtUp", "+", "step") + '</div><div class="sub">' + esc(ex?.unit ?? "kg") + "</div></div>" : "") + "</div>" +
+    let mid;
+    if (isMachine(e.exerciseId)) {
+      const box = (k, label, ph) => '<label><input data-box="' + k + '" inputmode="decimal" value="' + esc(S.box[k]) + '" placeholder="' + esc(ph) + '">' + esc(label) + "</label>";
+      mid = '<div class="cxbig" data-cm="' + (e.seconds ?? 0) + '">' + machineClock(e.seconds) + '</div><div class="cxboxes">' + box("min", "min", "clock") + box("sec", "sec", "clock") +
+        box("dist", ex.unit, e.metres ? fromMetres(e.metres, ex.unit) : "-") + (ex.watts === false ? "" : box("watts", "watts", "-")) + "</div>";
+    } else {
+      mid = '<div class="cxctl"><div><div class="cxstep">' + btn("repsDown", "&minus;", "step") + "<b>" + reps + "</b>" + btn("repsUp", "+", "step") + '</div><div class="sub">reps</div></div>' +
+        (wt !== null ? '<div><div class="cxstep">' + btn("wtDown", "&minus;", "step") + '<b class="w">' + wt + "</b>" + btn("wtUp", "+", "step") + '</div><div class="sub">' + esc(ex?.unit ?? "kg") + "</div></div>" : "") + "</div>";
+    }
+    const aim = isMachine(e.exerciseId) ? "target " + esc(targetText(e)) : "plan " + plan.reps + (plan.weight !== null ? " &times; " + plan.weight + " " + esc(ex?.unit ?? "kg") : "");
+    // The panel is the same height whatever the exercise, so Done and the buttons under it stay in the same place.
+    body = '<div class="cxcard"><div class="cxnow"><b>' + esc(nameOf(e.exerciseId)) + "</b> &middot; " + aim + "</div>" +
+      '<div class="cxmid">' + mid + "</div>" +
       btn("done", last ? "Done &middot; finish" : "Done &rarr; next", "go" + (last ? " fin" : "")) +
       (S.confirm
-        ? '<div class="cxconfirm">Finish now? ' + cellsDone(p) + " of " + total + " sets are logged and kept. The rest are left out." +
-          '<div class="cxrow">' + btn("keep", "Keep going") + btn("finish", "Finish circuit", "go fin") + "</div></div>"
-        : '<div class="cxrow four">' + btn("undo", "&#8630; Undo") + btn("skip", "Skip") + btn("pause", "Pause") + btn("early", "Finish early") + "</div>") + "</div>";
+        ? '<div class="cxrow four">' + btn("keep", "Keep going") + btn("finish", "Finish circuit (" + cellsDone(p) + " of " + total + ")", "go fin wide") + "</div></div>"
+        : '<div class="cxrow four">' + btn("undo", "&#8630; Undo") + btn("skip", "Skip") + btn("pause", "Pause") + btn("early", "Finish early") + "</div></div>");
   }
   H.app.innerHTML = subHead("Circuit", "Back") + head + '<div class="cxcard">' + grid + "</div>" + body;
   const cur = () => (p.next ? { e: v.exercises[p.next.index], ex: exOf(v.exercises[p.next.index].exerciseId), plan: planned(v, run, sets, p.next.index, p.next.round) } : null);
   const reps = () => S.reps ?? cur().plan.reps;
   const wtNow = () => S.wt ?? cur().plan.weight;
   bind({
-    done: () => logCell(v, p, reps(), wtNow()),
+    done: () => (isMachine(v.exercises[p.next.index].exerciseId) ? logMachine(v, p) : logCell(v, p, reps(), wtNow())),
     repsDown: () => { S.reps = Math.max(1, reps() - 1); H.render(); },
     repsUp: () => { S.reps = reps() + 1; H.render(); },
     wtDown: () => { S.wt = stepWeight(cur().ex ?? { unit: "kg", step: 2.5, min: 0, max: 200 }, wtNow(), -1); H.render(); },
@@ -231,6 +287,7 @@ export function renderCircuit() {
     finish: () => { S.confirm = false; if (cellsDone(p) > 0) commit({ status: "done" }); H.exitMode(); H.go("start"); },
     exit: () => { H.exitMode(); H.go("start"); },
   });
+  document.querySelectorAll("[data-box]").forEach((inp) => { inp.oninput = () => { S.box[inp.dataset.box] = inp.value; }; });
   const back = document.getElementById("back");
   if (back) back.onclick = () => circuitBackAction();
 }
@@ -249,6 +306,7 @@ const startWeight = (id) => {
   return Number.isFinite(d.weight) && d.weight > 0 ? d.weight : (weightSteps(ex)[0] ?? 10);
 };
 const newDraftEx = (exerciseId, rounds) => {
+  if (isMachine(exerciseId)) return { exerciseId, reps: Array(rounds).fill(10), weight: null, seconds: 120, metres: null, per: false };
   const weighted = takesWeight(listKindOf(exOf(exerciseId)));
   return { exerciseId, reps: Array(rounds).fill(10), weight: weighted ? startWeight(exerciseId) : null, per: false };
 };
@@ -260,13 +318,14 @@ export function newCircuit() {
 export function editCircuit(id) {
   const v = circuitView(H.db(), id);
   if (!v) return;
-  const draft = { id: v.id, name: v.name, rounds: v.rounds, exercises: v.exercises.map((e) => ({ id: e.id, exerciseId: e.exerciseId, reps: [...e.reps], weight: e.weight, per: !e.reps.every((r) => r === e.reps[0]) })) };
+  const draft = { id: v.id, name: v.name, rounds: v.rounds, exercises: v.exercises.map((e) => ({ id: e.id, exerciseId: e.exerciseId, reps: [...e.reps], weight: e.weight, seconds: e.seconds, metres: e.metres, per: !e.reps.every((r) => r === e.reps[0]) })) };
   Object.assign(D, { draft, from: "circuitEdit", sel: null, picker: null, kind: "all", ticks: [], confirmDelete: false, error: "" });
   H.go("circuitSetup");
 }
 export const circuitSetupBack = () => D.from;
 
 const sum = (e) => {
+  if (isMachine(e.exerciseId)) return esc(targetText(e));
   const same = e.reps.every((x) => x === e.reps[0]);
   return (same ? e.reps[0] + " reps" : e.reps.join("&middot;")) + (e.weight !== null ? " &middot; " + e.weight + " " + esc(unitOf(e.exerciseId)) : "");
 };
@@ -274,8 +333,9 @@ const sum = (e) => {
 function sheetHtml() {
   const d = D.draft;
   if (D.picker) {
-    const kinds = LIST_KINDS.filter((k) => H.pickable().some((e) => listKindOf(e) === k.id));
-    const list = H.pickable().filter((e) => D.kind === "all" || listKindOf(e) === D.kind).slice().sort((a, b) => a.name.localeCompare(b.name));
+    const kindOf = (e) => (isCardio(e) ? "cardio" : listKindOf(e));
+    const kinds = [...LIST_KINDS, { id: "cardio", label: "Cardio" }].filter((k) => H.pickable().some((e) => kindOf(e) === k.id));
+    const list = H.pickable().filter((e) => D.kind === "all" || kindOf(e) === D.kind).slice().sort((a, b) => a.name.localeCompare(b.name));
     const multi = D.picker === "add";
     return '<div class="cxov" data-a="closeSheet"><div class="cxsheet" onclick="event.stopPropagation()"><h2>' + (multi ? "Add exercises" : "Choose exercise") + '<span class="sub">' + (multi ? "tick as many as you like" : list.length) + "</span></h2>" +
       '<div class="cxchips">' + [["all", "All"], ...kinds.map((k) => [k.id, k.label])].map(([k, l]) => btn("kind", l, D.kind === k ? "on" : "", k)).join("") + "</div>" +
@@ -292,11 +352,16 @@ function sheetHtml() {
   const perRow = e.per ? '<div class="cxper">' + e.reps.map((x, r) => '<div><small>R' + (r + 1) + '</small><input type="number" inputmode="numeric" min="1" value="' + x + '" data-r="' + r + '"></div>').join("") + "</div>" : "";
   return '<div class="cxov" data-a="closeSheet"><div class="cxsheet" onclick="event.stopPropagation()"><h2>Exercise ' + (i + 1) + " of " + d.exercises.length + '<span class="sub">' + sum(e) + "</span></h2>" +
     '<button class="cxli boxed" data-a="swap"><span>' + esc(nameOf(e.exerciseId)) + "</span><small>Change &rsaquo;</small></button>" +
-    '<div class="cxfld"><span>Reps</span><div class="cxstep">' + (e.per ? '<span class="sub">set each round below</span>' : btn("rDown", "&minus;", "step sm") + "<b>" + e.reps[0] + "</b>" + btn("rUp", "+", "step sm")) + "</div></div>" +
-    '<div class="cxfld"><span>Every round</span><div class="cxseg">' + btn("same", "Same", e.per ? "" : "on") + btn("per", "Per round", e.per ? "on" : "") + "</div></div>" + perRow +
-    '<div class="cxfld"><span>Weight</span><div class="cxstep">' + (e.weight === null ? btn("addW", "Add weight", "pill") : btn("wDown", "&minus;", "step sm") + '<b class="w">' + e.weight + " " + esc(ex?.unit ?? "kg") + "</b>" + btn("wUp", "+", "step sm") + btn("noW", "Remove", "pill")) + "</div></div>" +
+    (isMachine(e.exerciseId) ? machineFields(e) : strengthFields(e, ex, perRow)) +
     '<div class="cxrow four">' + (i === 0 ? '<button disabled>&uarr; Up</button>' : btn("up", "&uarr; Up")) + (i === d.exercises.length - 1 ? '<button disabled>&darr; Down</button>' : btn("down", "&darr; Down")) + btn("remove", "Remove", "bad") + btn("closeSheet", "Done", "go") + "</div></div></div>";
 }
+
+// A machine's target: a time or a distance, the same every round.
+const machineFields = (e) => '<div class="cxfld"><span>Target</span><div class="cxseg">' + btn("byTime", "Time", e.seconds ? "on" : "") + btn("byDist", "Distance", e.seconds ? "" : "on") + "</div></div>" +
+  '<div class="cxfld"><span>Every round</span><div class="cxstep">' + btn("tDown", "&minus;", "step sm") + '<b class="w">' + esc(targetText(e)) + "</b>" + btn("tUp", "+", "step sm") + "</div></div>";
+const strengthFields = (e, ex, perRow) => '<div class="cxfld"><span>Reps</span><div class="cxstep">' + (e.per ? '<span class="sub">set each round below</span>' : btn("rDown", "&minus;", "step sm") + "<b>" + e.reps[0] + "</b>" + btn("rUp", "+", "step sm")) + "</div></div>" +
+    '<div class="cxfld"><span>Every round</span><div class="cxseg">' + btn("same", "Same", e.per ? "" : "on") + btn("per", "Per round", e.per ? "on" : "") + "</div></div>" + perRow +
+    '<div class="cxfld"><span>Weight</span><div class="cxstep">' + (e.weight === null ? btn("addW", "Add weight", "pill") : btn("wDown", "&minus;", "step sm") + '<b class="w">' + e.weight + " " + esc(ex?.unit ?? "kg") + "</b>" + btn("wUp", "+", "step sm") + btn("noW", "Remove", "pill")) + "</div></div>";
 
 export function renderCircuitSetup() {
   const d = D.draft;
@@ -335,9 +400,10 @@ export function renderCircuitSetup() {
     kind: (v) => { D.kind = v; H.render(); },
     pickEx: (v) => {
       if (D.picker === "add") { const k = D.ticks.indexOf(v); if (k >= 0) D.ticks.splice(k, 1); else D.ticks.push(v); H.render(); return; }
-      const weighted = takesWeight(listKindOf(exOf(v)));
-      e.exerciseId = v;
-      e.weight = weighted ? startWeight(v) : null;
+      const next = newDraftEx(v, d.rounds);
+      // a machine and a strength exercise take different settings; swapping like for like keeps the reps
+      if (isMachine(v) || isMachine(e.exerciseId)) Object.assign(e, { seconds: null, metres: null }, next);
+      else { e.exerciseId = v; e.weight = next.weight; }
       D.picker = null; H.render();
     },
     addPicked: () => {
@@ -345,6 +411,10 @@ export function renderCircuitSetup() {
       for (const id of D.ticks) d.exercises.push(newDraftEx(id, d.rounds));
       D.picker = null; D.ticks = []; H.render();
     },
+    byTime: () => { if (!e.seconds) Object.assign(e, { seconds: 120, metres: null }); H.render(); },
+    byDist: () => { if (e.seconds) Object.assign(e, { seconds: null, metres: startTarget(unitOf(e.exerciseId)) }); H.render(); },
+    tDown: () => { if (e.seconds) e.seconds = Math.max(15, e.seconds - 15); else e.metres = Math.max(targetStep(unitOf(e.exerciseId)), Math.round((e.metres - targetStep(unitOf(e.exerciseId))) * 10) / 10); H.render(); },
+    tUp: () => { if (e.seconds) e.seconds += 15; else e.metres = Math.round((e.metres + targetStep(unitOf(e.exerciseId))) * 10) / 10; H.render(); },
     rDown: () => { e.reps.fill(Math.max(1, e.reps[0] - 1)); H.render(); },
     rUp: () => { e.reps.fill(e.reps[0] + 1); H.render(); },
     same: () => { e.per = false; e.reps.fill(e.reps[0]); H.render(); },

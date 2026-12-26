@@ -330,7 +330,7 @@ body.ontrain, body.onpb { padding-bottom: 0; }
 .cxgrid th { font-weight: 500; color: var(--sub); font-size: 0.75rem; padding: 2px; }
 .cxgrid td { padding: 1px; text-align: center; }
 .cxgrid td.nm { text-align: left; font-size: 0.8rem; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button.cxcell { width: 100%; max-width: 40px; height: 28px; padding: 0; font-size: 0.85rem; border-radius: 8px; }
+button.cxcell { display: block; margin: 0 auto; width: 100%; max-width: 40px; height: 28px; padding: 0; font-size: 0.85rem; border-radius: 8px; }
 button.cxcell.d { background: var(--go); border-color: var(--go); color: #fff; }
 button.cxcell.s { color: var(--sub); }
 button.cxcell.n { border: 2px solid var(--now); color: var(--now); font-weight: 700; }
@@ -351,6 +351,21 @@ button.go.off { opacity: 0.45; }
 .cxrow button { flex: 1; padding: 10px 4px; font-size: 0.95rem; }
 .cxrow + button.go { margin-top: 18px; }   /* room between + Add exercise and Save circuit (step 137) */
 .cxrow.four button { font-size: 0.8rem; padding: 10px 2px; }
+.cxcard .cxnow { height: 20px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cxmid { height: 112px; display: flex; flex-direction: column; justify-content: center; }
+.cxmid .cxctl { margin: 0; }
+.cxmid .cxstep { gap: 4px; }
+.cxmid button.step { width: 40px; }
+.cxmid .cxstep b { min-width: 40px; }
+.cxbig { font-size: 2.2rem; line-height: 1.1; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.cxboxes { display: flex; gap: 6px; margin-top: 6px; }
+.cxboxes label { flex: 1; min-width: 0; font-size: 0.72rem; color: var(--sub); text-align: center; }
+.cxboxes input { width: 100%; box-sizing: border-box; height: 40px; text-align: center; font-size: 1.05rem; }
+.cxcard .cxrow.four { height: 42px; }
+.cxrow.four button.go { font-size: 0.8rem; padding: 0 2px; width: auto; }
+.cxrow.four button.wide { flex: 3; }
+.cxdone { font-size: 0.85rem; margin-bottom: 6px; }
+.cxdone div { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 5px 0; }
 button.bad { color: var(--bad); }
 .cxfin { text-align: center; font-weight: 700; color: var(--green); padding: 10px; }
 .cxconfirm { margin-top: 8px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; font-size: 0.9rem; color: var(--sub); }

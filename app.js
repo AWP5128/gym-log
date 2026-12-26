@@ -423,7 +423,7 @@ function renderStart() {
     L.chips("types", sessionTypes.map((st) => [st.label, st.id === session.type, () => choose({ type: st.id })]), "choices", "mt10") +
     (t.weights
       ? L.chips("modes", [["volume", "Volume"], ["heavy", "Heavy"]].map(([mode, label]) => [label, !session.circuit && session.mode === mode, () => choose({ mode })]).concat([["Circuit", session.circuit, () => choose({ circuit: true })]]), "choices", "mt8")
-      : t.id === "abs" ? L.chips("modes", [["Circuit", session.circuit, () => choose({ circuit: !session.circuit })]], "choices", "mt8") : "") +
+      : t.id === "abs" || t.id === "cardio" ? L.chips("modes", [["Circuit", session.circuit, () => choose({ circuit: !session.circuit })]], "choices", "mt8") : "") +
     (session.circuit ? circuitsBlock(L) : "") +
     (session.circuit ? "" : '<div class="area avail"><div class="sechead"><span class="sec">Available exercises</span><span class="left">' + shown.length + " left</span></div>" +
     (present.length > 1
@@ -626,7 +626,7 @@ initSetup({
 });
 initCircuits({
   app, go, render, db: () => db, sets: () => sets, done: () => done, setDone, saveDb, curGym, curPerson, exList, session: () => session, screen: () => screen,
-  pickable: () => exList().filter((e) => !isCardio(e) && !neverNow()[e.id]).map(personal),
+  pickable: () => exList().filter((e) => !neverNow()[e.id]).map(personal),
   exitMode: () => { session.circuit = false; },
 });
 armBack();

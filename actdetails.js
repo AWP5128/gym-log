@@ -60,6 +60,8 @@ export function detailSessions(db) {
     out.push(s);
   }
 
+  // the normal cardio entry's distance is on its workout_exercise row; a circuit entry's is on the set
+  const weMetres = new Map(t.workout_exercise.map((x) => [x.id, pos(x.distance)]));
   for (const set of t.logged_set) {
     if (set.manual) continue;
     const s = sessions.get(wtOf.get(set.workoutExerciseId));
@@ -69,11 +71,13 @@ export function detailSessions(db) {
     if (s.type === "cardio") {
       if (!(set.minutes > 0)) continue;
       const e = s.ex.get(name) ?? { n: name, min: 0, km: 0 };
+      let metres = pos(set.distance);
+      if (!metres && !set.isInterval) { metres = weMetres.get(set.workoutExerciseId) ?? 0; weMetres.delete(set.workoutExerciseId); }   // counted once
       e.min += set.minutes;
-      e.km += pos(set.distance) / 1000;
+      e.km += metres / 1000;
       s.ex.set(name, e);
       s.min += set.minutes;
-      s.km += pos(set.distance) / 1000;
+      s.km += metres / 1000;
     } else if (Number.isFinite(set.weight) && Number.isFinite(set.reps)) {
       const e = s.ex.get(name) ?? { n: name, m: muscleLabel(muscleOf({ id: set.exerciseId, name, muscle: eq?.muscle })) || "Other", sets: 0, reps: 0, wkg: 0 };
       e.sets += 1;

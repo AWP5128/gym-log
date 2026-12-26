@@ -7,7 +7,7 @@ import { toNumber, manualPb } from "./settings.js";
 import { makeSet, isLimbSet, setText, todaysSets, defaultsFor, removeLastSet, weightOptions, isDoneToday, markDone, unmarkDone, weightCaption } from "./log.js";
 import { formatTime, machineElapsed, machineStart, isStopped, stopMachine, restartMachine } from "./timer.js";
 import { hasExtras, extraOptions, totalWeight, splitForFrom } from "./extras.js";
-import { isCardio, makeCardioSet, todaysEntries, describeEntry, entryBoxes, describeTime, setSpeed, clockText, chooseDuration, chooseStart, endOf } from "./cardio.js";
+import { isCardio, makeCardioSet, todaysEntries, circuitEntries, describeEntry, entryBoxes, describeTime, setSpeed, clockText, chooseDuration, chooseStart, endOf } from "./cardio.js";
 import { convert } from "./gym.js";
 import { supportsWarmup, isSingle } from "./store.js";
 import { pbGroups, pbCardGroup, cardBests, newBests, newBestLines, localDayOf } from "./pbs.js";
@@ -323,6 +323,8 @@ function cardioPanelHtml(p, i) {
     (lines.length > 0 ? lines.map((l) => "<div>Best " + esc(l.name.toLowerCase()) + " here <b>" + esc(l.text) + "</b></div>").join("") : "<div>No personal best yet</div>") + "</div>";
   const notes = cfg.notes ? '<div class="note">' + esc(cfg.notes).replace(/\n/g, "<br>") + "</div>" : "";
   const logged = today.length > 0;
+  const rounds = circuitEntries(gymSets(), e.id).map((s) => '<div class="muted small mt10">Circuit round ' + s.round + ": " + esc(describeEntry(s, e.unit)) + "</div>").join("");
+  const doneByCircuit = !logged && rounds && isDoneToday(H.done(), e.id, curGym());   // finished in a circuit: no empty form until Reopen
   const startVal = p.startText ?? clockText(new Date(machineStart(H.workout(), mkey(e.id)) ?? Date.now()));
   const target = cfg.workVolume !== null && cfg.workVolume !== undefined ? '<div class="muted small">Target ' + esc(describeTime(cfg.workVolume)) + "</div>" : "";
   const inputs = target +
@@ -342,11 +344,11 @@ function cardioPanelHtml(p, i) {
     ? '<div class="logrow"><button class="link" id="restart' + i + '">Restart</button><button class="' + (ready ? "primary" : "outline") + '" id="finishCardio' + i + '">Finish</button></div>'
     : '<div class="logrow"><span class="progress">Add distance and watts after Stop</span><button class="primary" id="stop' + i + '">Stop</button></div>';
   return panelHead(p, i, "") + '<div class="card">' +
-    notes + bests +
+    notes + bests + rounds +
     (logged
       ? '<div class="muted small mt10">Logged today: ' + esc(describeEntry(today[today.length - 1], e.unit)) +
         ' <button class="link" id="undo' + i + '">Undo</button></div>' + newBest
-      : inputs + buttons) +
+      : doneByCircuit ? "" : inputs + buttons) +
     finishHtml + "</div>";
 }
 

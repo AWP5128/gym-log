@@ -2,7 +2,8 @@
 // until every round is done (the design is the circuit prototype v6 in the project). Pure functions on the db (db.js), no browser and no storage.
 //
 //   circuit          { id, personId, gymId, name, rounds }
-//   circuit_exercise { id, circuitId, personId, position, exerciseId, reps: [reps for each round], weight? }
+//   circuit_exercise { id, circuitId, personId, position, exerciseId, reps: [reps for each round], weight?, seconds?, metres? }
+// A cardio machine has a target in seconds or in metres (the same every round) and no weight; its reps are not used (step 144).
 //   circuit_run      { id: circuitId + ":" + date, circuitId, personId, date, status: "paused" | "done", elapsedS, skipped?: ["circuitExerciseId:round"] }
 // A set done during a run is an ordinary logged_set with circuitRunId and round (1 = the first round), so bests and reports count it as any set.
 // Anything already logged is kept: finishing early only marks the run done, and removing a circuit keeps its sets (db.js dropCircuitRows).
@@ -15,13 +16,13 @@ export const MAX_ROUNDS = 10;
 const clampRounds = (n) => Math.max(1, Math.min(MAX_ROUNDS, Math.round(Number.isFinite(n) ? n : 5)));
 const num = (v, d) => (Number.isFinite(v) && v > 0 ? Math.round(v) : d);
 
-// A circuit as the screens use it: { id, name, rounds, gymId, personId, exercises: [{ id, exerciseId, reps: [..one per round], weight|null }] } in order.
+// A circuit as the screens use it: { id, name, rounds, gymId, personId, exercises: [{ id, exerciseId, reps: [..one per round], weight|null, seconds|null, metres|null }] } in order.
 // Reps are always exactly one number per round (a shorter list repeats its last number).
 export function circuitView(db, id) {
   const c = rowOf(db, "circuit", { id });
   if (!c) return null;
   const exercises = rowsOf(db, "circuit_exercise", { circuitId: id }).slice().sort((a, b) => a.position - b.position)
-    .map((e) => ({ id: e.id, exerciseId: e.exerciseId, reps: repsFor(e.reps, c.rounds), weight: Number.isFinite(e.weight) ? e.weight : null }));
+    .map((e) => ({ id: e.id, exerciseId: e.exerciseId, reps: repsFor(e.reps, c.rounds), weight: Number.isFinite(e.weight) ? e.weight : null, seconds: e.seconds > 0 ? e.seconds : null, metres: e.metres > 0 ? e.metres : null }));
   return { id: c.id, personId: c.personId, gymId: c.gymId, name: c.name, rounds: c.rounds, exercises };
 }
 export function repsFor(reps, rounds) {
@@ -43,6 +44,8 @@ export function saveCircuit(db, circuit, makeId) {
   const rows = circuit.exercises.map((e, i) => {
     const row = { id: e.id ?? makeId(), circuitId: id, personId: circuit.personId, position: i + 1, exerciseId: e.exerciseId, reps: repsFor(e.reps, rounds) };
     if (Number.isFinite(e.weight) && e.weight >= 0) row.weight = e.weight;
+    if (e.seconds > 0) row.seconds = Math.round(e.seconds);
+    else if (e.metres > 0) row.metres = e.metres;
     keep.add(row.id);
     return row;
   });

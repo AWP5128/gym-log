@@ -58,7 +58,7 @@ export function pbGroups(db) {
   };
 
   for (const s of t.logged_set) {
-    if (s.manual) continue;
+    if (s.manual || s.isInterval) continue;   // circuit intervals are never personal bests (step 144)
     const eq = equipment.get(s.gymId + "\u0000" + s.exerciseId);
     const isCardio = s.minutes !== undefined && s.minutes !== null && !finite(s.weight);
     const cat = isCardio ? "cardio" : CAT_OF_EQUIPMENT[eq?.equipmentTypeId] ?? "machine";

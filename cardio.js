@@ -108,7 +108,7 @@ export const describeWatts = (w) => Math.round(w) + " W";
 // ---------- Entries ----------
 // A cardio entry. distance is typed in the machine's unit and may be left out (then there is no speed or best);
 // watts is optional (blank or 0 leaves it out).
-export function makeCardioSet({ exerciseId, minutes, distance, unit, watts, gymId, start, now = new Date() }) {
+export function makeCardioSet({ exerciseId, minutes, distance, unit, watts, gymId, start, circuitRunId, round, now = new Date() }) {
   const from = start ?? new Date(now.getTime() - Math.round(minutes * 60000));
   return {
     exerciseId,
@@ -119,12 +119,14 @@ export function makeCardioSet({ exerciseId, minutes, distance, unit, watts, gymI
     ...(Number.isFinite(distance) && distance > 0 ? { distance: toMetres(distance, unit) } : {}),   // may be left out
     ...(Number.isFinite(watts) && watts > 0 ? { watts: Math.round(watts) } : {}),
     ...(gymId ? { gymId } : {}),
+    ...(circuitRunId ? { circuitRunId, round, isInterval: true } : {}),   // one round of a circuit: its own entry, never a best
   };
 }
 
-// The entries logged for a machine today, newest last.
-export const todaysEntries = (allSets, exerciseId, now = new Date()) =>
-  setsForExercise(allSets, exerciseId).filter((s) => isCardioSet(s) && new Date(s.time).toDateString() === now.toDateString());
+// The entries logged for a machine today, newest last. Circuit rounds are not the day's entry: circuitEntries gives those.
+const entriesToday = (allSets, exerciseId, now) => setsForExercise(allSets, exerciseId).filter((s) => isCardioSet(s) && new Date(s.time).toDateString() === now.toDateString());
+export const todaysEntries = (allSets, exerciseId, now = new Date()) => entriesToday(allSets, exerciseId, now).filter((s) => !s.isInterval);
+export const circuitEntries = (allSets, exerciseId, now = new Date()) => entriesToday(allSets, exerciseId, now).filter((s) => s.isInterval);
 
 // One line for a logged entry: "07:10-07:42 · 32 min 20 s · 12.50 km (7.77 mi) · 23.20 km/h (14.42 mph) · 150 W".
 export function describeEntry(s, unit) {
