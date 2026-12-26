@@ -39,7 +39,7 @@ export function openChallenges() {
 const unitSwitch = () => '<span class="dtunit">' + [["metric", "Metric"], ["imperial", "Imperial"]].map(([v, label]) =>
   '<button data-ch="unit" data-v="' + v + '" class="' + (getUnit() === v ? "on" : "") + '">' + label + "</button>").join("") + "</span>";
 const head = (title, extra = "") => '<div class="head top subscreen"><div class="headrow"><button class="back" id="back" aria-label="Back">&lsaquo;</button><h1>' + title + "</h1>" + extra + "</div></div>";
-const chip = (act, v, label, on) => '<button data-ch="' + act + '" data-v="' + v + '" class="' + (on ? "on" : "") + '">' + label + "</button>";
+const chip = (act, v, label, on, cls = "") => '<button data-ch="' + act + '" data-v="' + v + '" class="' + (on ? "on" : cls) + '">' + label + "</button>";
 
 function bind(actions) {
   C.app.querySelectorAll("[data-ch]").forEach((b) => {
@@ -220,7 +220,7 @@ export function renderChalLog() {
     '<div class="chfld"><input data-fm="note" value="' + esc(f.note) + '" placeholder="Note (optional)" maxlength="200" aria-label="Note"></div>' +
     '<button class="chgo" id="chSave"' + (area.ok ? "" : " disabled") + ">" + (f.id ? "Save changes" : "Save attempt") + "</button>" +
     (!f.id ? "" : f.confirm
-      ? '<div class="chconfirm">Delete this attempt?<div class="chrow">' + chip("keep", "", "Keep it") + '<button data-ch="yes" class="bad">Delete attempt</button></div></div>'
+      ? '<div class="chconfirm">Delete this attempt?<div class="chrow">' + chip("keep", "", "Keep it", false, "safe") + '<button data-ch="yes" class="bad">Delete attempt</button></div></div>'
       : '<button class="chdel" data-ch="del">Delete attempt</button>') + "</div>";
 
   const refresh = () => {
@@ -271,7 +271,7 @@ export function renderChalLevels() {
   C.app.innerHTML = '<div class="chal">' + head("My levels", unitSwitch()) +
     '<div class="chnote">Your own targets. The level you gave on a past attempt stays as it was.</div>' + cards +
     (resetAsked
-      ? '<div class="chconfirm">Put all 21 levels back to the originals?<div class="chrow">' + chip("keep", "", "Keep mine") + '<button data-ch="yes" class="bad">Reset levels</button></div></div>'
+      ? '<div class="chconfirm">Put all 21 levels back to the originals?<div class="chrow">' + chip("keep", "", "Keep mine", false, "safe") + '<button data-ch="yes" class="bad">Reset levels</button></div></div>'
       : '<button class="chwide" data-ch="reset">Reset to the original levels</button>') + "</div>";
   wire({ back: C.goBack });
   const move = (v, dir) => {

@@ -266,7 +266,7 @@ export function renderCircuit() {
       '<div class="cxmid">' + mid + "</div>" +
       btn("done", last ? "Done &middot; finish" : "Done &rarr; next", "go" + (last ? " fin" : "")) +
       (S.confirm
-        ? '<div class="cxrow four">' + btn("keep", "Keep going") + btn("finish", "Finish circuit (" + cellsDone(p) + " of " + total + ")", "go fin wide") + "</div></div>"
+        ? '<div class="cxrow four">' + btn("keep", "Keep going", "safe") + btn("finish", "Finish circuit (" + cellsDone(p) + " of " + total + ")", "wide") + "</div></div>"
         : '<div class="cxrow four">' + btn("undo", "&#8630; Undo") + btn("skip", "Skip") + btn("pause", "Pause") + btn("early", "Finish early") + "</div></div>");
   }
   H.app.innerHTML = subHead("Circuit", "Back") + head + '<div class="cxcard">' + grid + "</div>" + body;
@@ -376,7 +376,7 @@ export function renderCircuitSetup() {
     (shows ? '<div class="sub cxshows">Shows under: <b>' + esc(shows) + "</b> (from its exercises)</div>" : "") +
     (D.error ? '<div class="cxconfirm">' + esc(D.error) + "</div>" : "") +
     (D.confirmDelete
-      ? '<div class="cxconfirm">Delete this circuit? Sets already logged are kept.<div class="cxrow">' + btn("noDel", "Keep it") + btn("yesDel", "Delete circuit", "go bad") + "</div></div>"
+      ? '<div class="cxconfirm">Delete this circuit? Sets already logged are kept.<div class="cxrow">' + btn("noDel", "Keep it", "safe") + btn("yesDel", "Delete circuit", "bad") + "</div></div>"
       : '<div class="cxrow">' + btn("add", "+ Add exercise") + (d.id ? btn("del", "Delete circuit", "bad") : "") + "</div>" + btn("save", "Save circuit", "go")) +
     sheetHtml();
   const back = document.getElementById("back");

@@ -362,6 +362,7 @@ button.go.off { opacity: 0.45; }
 .cxcard .cxrow.four { height: 42px; }
 .cxrow.four button.go { font-size: 0.8rem; padding: 0 2px; width: auto; }
 .cxrow.four button.wide { flex: 3; }
+.cxrow.four button.safe { flex: 2; }   /* "Keep going" on one line */
 .cxdone { font-size: 0.85rem; margin-bottom: 6px; }
 .cxdone div { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 5px 0; }
 button.bad { color: var(--bad); }
@@ -386,8 +387,9 @@ button.bad { color: var(--bad); }
 .asksheet p { margin: 0 0 16px; white-space: pre-line; line-height: 1.4; }
 .askrow { display: flex; gap: 10px; }
 .askrow button { flex: 1; min-height: 56px; font-size: 1.05rem; font-weight: 700; }
-.askrow button.yes { background: var(--go); border-color: var(--go); color: #fff; }
-.askrow button.yes.bad { background: var(--bad); border-color: var(--bad); }
+.askrow button.bad { border-color: var(--bad); }
+/* The default choice in every question (Cancel, Keep) is the filled one; the action is only outlined. */
+.askrow button.safe, .cxrow button.safe, .chal .chrow button.safe { background: var(--blue); border-color: var(--blue); color: #fff; }
 .cxsheet h2 { font-size: 1.05rem; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; }
 .cxfld { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; }
 .cxfld > span { color: var(--sub); font-size: 0.9rem; }
