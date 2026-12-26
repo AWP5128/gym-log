@@ -11,7 +11,7 @@ import { addGym } from "./store.js";
 import { copySettings } from "./copyset.js";
 import { MUSCLES, muscleOf, muscleLabel } from "./superset.js";
 import { setDefault, useGym, renameGym as renameGymDb, putGym, putPerson, personOf, gymsOf, roleOf, hiddenGymsOf, hideGym, peopleAt, setMemberRole, gymDeleteBlocks, deleteGym } from "./db.js";
-import { $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, subHead, wire, formHtml, bindForm, blocks } from "./ui.js";
+import { $, esc, optionsHtml, selectHtml, field, numField, cols, box, muted, ghostBtn, subHead, wire, formHtml, bindForm, blocks, ask, tell } from "./ui.js";
 
 const H = {};
 const typeInfo = (id) => sessionTypes.find((t) => t.id === id);
@@ -195,10 +195,11 @@ export function renderGymEdit() {
       sub: ws.unit + " &middot; " + ws.pins.length + " weights" + (kind === "restore" ? " &middot; " + weightSetUsers(g, sid).length + " exercises" : ""),
       actions: !canEdit ? [] : [
         ...(kind === "hide" ? [["Edit", () => { editSetId = sid; setPins = [...g.weightSets[sid].pins]; H.go("gymSet"); }]] : []),
-        [kind === "hide" ? "Hide" : "Restore", () => {
+        [kind === "hide" ? "Hide" : "Restore", async () => {
           const n = weightSetUsers(g, sid).length;
-          if (kind === "hide" && !confirm("Hide the " + setLabel(sid) + "? The " + n + " exercises that use them are hidden too. Nothing is deleted, and Restore brings them all back.")) return;
-          saveGym(gymId, kind === "restore" ? restoreWeightSet(g, sid) : hideWeightSet(g, sid));
+          if (kind === "hide" && !await ask("Hide the " + setLabel(sid) + "? The " + n + " exercises that use them are hidden too. Nothing is deleted, and Restore brings them all back.", "Hide")) return;
+          const now = H.gymById(gymId);   // read again: a sync may have changed it while the question was open
+          saveGym(gymId, kind === "restore" ? restoreWeightSet(now, sid) : hideWeightSet(now, sid));
           flash = kind === "restore" ? "Brought back the " + setLabel(sid) + " and its exercises" : "Hid the " + setLabel(sid) + ". You can bring it back under Hidden.";
           H.render();
         }],
@@ -268,16 +269,16 @@ export function renderGymEdit() {
     back: H.goBack,
     saveName: () => {
       const next = renameGymDb(H.db(), gymId, $("ge_name").value);
-      if (next === H.db()) { alert("Enter a name for the gym."); return; }
+      if (next === H.db()) { tell("Enter a name for the gym."); return; }
       H.saveDb(next);
       flash = "Name saved";
       H.render();
     },
     makeDefault: () => { H.saveDb(setDefault(H.db(), gymId)); flash = "Default gym changed"; H.render(); },
     useNow: () => { H.chooseGym(gymId); flash = "Now using " + H.gymName(gymId); H.render(); },
-    hideMe: () => {
-      if (H.gyms().length < 2) { alert("You need at least one gym showing."); return; }
-      if (!confirm("Hide " + g.name + " from your own view? Others still see it and your past sessions still count.")) return;
+    hideMe: async () => {
+      if (H.gyms().length < 2) { tell("You need at least one gym showing."); return; }
+      if (!await ask("Hide " + g.name + " from your own view? Others still see it and your past sessions still count.", "Hide")) return;
       const me = H.curPerson();
       let next = hideGym(H.db(), me, gymId, true);
       const first = gymsOf(next, me)[0].id;   // the current and default gym move to a gym that is still showing
@@ -289,13 +290,14 @@ export function renderGymEdit() {
       H.go("gyms");
     },
     // Only an owner, only a gym with no workouts or sets, no other person in it and not the last gym. Its equipment and settings go with it.
-    delGym: () => {
+    delGym: async () => {
       const me = H.curPerson();
       const why = gymDeleteBlocks(H.db(), me, gymId);
       const reason = { sessions: "workouts were logged there", sets: "sets (or typed-in bests) are saved there", people: "other people have a place in it (take them out under People first)", last: "it is your only gym", outdoors: "it is the place for golf and walks" };
-      if (why.length > 0) { alert("This gym cannot be deleted: " + why.map((w) => reason[w] ?? w).join("; ") + "."); return; }
+      if (why.length > 0) { tell("This gym cannot be deleted: " + why.map((w) => reason[w] ?? w).join("; ") + "."); return; }
       const mine = Object.keys(personOf(H.db(), me)?.gyms?.[gymId]?.machines ?? {}).length;
-      if (!confirm("Delete " + g.name + " for good? Its " + Object.keys(g.equipment ?? {}).length + " items" + (mine > 0 ? " and your settings for " + mine + " machines" : "") + " go with it. This cannot be undone.")) return;
+      if (!await ask("Delete " + g.name + " for good? Its " + Object.keys(g.equipment ?? {}).length + " items" + (mine > 0 ? " and your settings for " + mine + " machines" : "") + " go with it. This cannot be undone.", "Delete gym", { danger: true })) return;
+      if (gymDeleteBlocks(H.db(), me, gymId).length > 0) return H.render();   // a sync brought something in while the question was open
       let next = deleteGym(H.db(), gymId);
       const first = gymsOf(next, me)[0].id;   // the current and default gym move to one that is left
       if (next.currentGym === gymId) next = useGym(next, first);
@@ -329,14 +331,14 @@ export function renderGymItemAdd() {
   bindForm(fields, d, H.render, "ia_");
   wire({
     back: H.goBack,
-    addBtn: () => {
+    addBtn: async () => {
       const name = d.name.trim();
       const c = checkName(g, name);
-      if (c.reason === "blank") { alert("Enter a name for the equipment."); return; }
-      if (c.reason === "duplicate") { alert("This gym already has \"" + g.equipment[c.existing].name + "\"."); return; }
+      if (c.reason === "blank") { tell("Enter a name for the equipment."); return; }
+      if (c.reason === "duplicate") { tell("This gym already has \"" + g.equipment[c.existing].name + "\"."); return; }
       if (c.reason === "hidden") {
-        if (confirm("\"" + g.equipment[c.existing].name + "\" is hidden in this gym. Bring it back instead?")) {
-          saveGym(gymId, restoreItem(g, c.existing));
+        if (await ask("\"" + g.equipment[c.existing].name + "\" is hidden in this gym. Bring it back instead?", "Bring back")) {
+          saveGym(gymId, restoreItem(H.gymById(gymId), c.existing));
           flash = "Brought back " + g.equipment[c.existing].name;
           H.go("gymEdit");
         }
@@ -345,8 +347,8 @@ export function renderGymItemAdd() {
       const setKey = set ? setIdFor(d.type) : null;
       let base = g;
       if (setKey && isSetHidden(g, setKey)) {
-        if (!confirm("The " + set.name + " are hidden in this gym. Bring them back and add this exercise?")) return;
-        base = restoreWeightSet(g, setKey);
+        if (!await ask("The " + set.name + " are hidden in this gym. Bring them back and add this exercise?", "Bring back")) return;
+        base = restoreWeightSet(H.gymById(gymId), setKey);
       }
       const r = addItem(base, { name, type: d.type, group: d.group, ...(set ? {} : { unit: d.unit }), ...(d.type === "bodyweight" ? { min: 0 } : {}) });
       saveGym(gymId, setListDefault(r.gym, listKindOf({ type: d.type })));   // open the chip the new item is under
@@ -376,8 +378,8 @@ function renderGymItemEditCardio(g, it) {
     back: H.goBack,
     saveItem: () => {
       const r = editItem(g, editItemId, { name: d.name, unit: d.unit, watts: d.watts });
-      if (r.reason === "blank") { alert("Enter a name for the equipment."); return; }
-      if (r.reason === "duplicate" || r.reason === "hidden") { alert("This gym already has \"" + g.equipment[r.existing].name + "\" (" + (r.reason === "hidden" ? "hidden" : "in use") + ")."); return; }
+      if (r.reason === "blank") { tell("Enter a name for the equipment."); return; }
+      if (r.reason === "duplicate" || r.reason === "hidden") { tell("This gym already has \"" + g.equipment[r.existing].name + "\" (" + (r.reason === "hidden" ? "hidden" : "in use") + ")."); return; }
       saveGym(gymId, r.gym);
       flash = "Saved " + d.name.trim();
       H.goBack();
@@ -435,26 +437,26 @@ export function renderGymItemEdit() {
   wire({
     back: H.goBack,
     ...(set && !linked && d.type === it.type ? { useSetBtn: () => { d.useSet = true; H.render(); } } : {}),
-    ...(stackOk && hasPins(it) ? { clearStack: () => {
-      if (!confirm("Remove the saved weights for this machine?")) return;
-      saveGym(gymId, updateItem(g, editItemId, { pins: null, stackSpec: null }));
+    ...(stackOk && hasPins(it) ? { clearStack: async () => {
+      if (!await ask("Remove the saved weights for this machine?", "Remove", { danger: true })) return;
+      saveGym(gymId, updateItem(H.gymById(gymId), editItemId, { pins: null, stackSpec: null }));
       stackPins = [];
       H.render();
     } } : {}),
-    saveItem: () => {
+    saveItem: async () => {
       const patch = { name: d.name, group: d.group, muscle: d.muscle, type: d.type, useSet: d.useSet, ...(set ? {} : { unit: d.unit }) };
       const changes = [d.type !== it.type && "type", d.useSet && "list", !set && !locked && d.unit !== it.unit && "unit"].filter(Boolean);
-      if (changes.length > 0 && !confirm("Changing the " + changes.join(" and ") + " restarts this exercise's weight list. Continue?")) return;
+      if (changes.length > 0 && !await ask("Changing the " + changes.join(" and ") + " restarts this exercise's weight list.", "Change")) return;
       const toSet = setIdFor(d.type) && (d.type !== it.type || d.useSet) ? setIdFor(d.type) : null;
-      let base = g;
-      if (toSet && isSetHidden(g, toSet)) {
-        if (!confirm("The " + g.weightSets[toSet].name + " are hidden in this gym. Bring them back too?")) return;
-        base = restoreWeightSet(g, toSet);
+      let base = H.gymById(gymId);   // read again: a sync may have changed it while the question was open
+      if (toSet && isSetHidden(base, toSet)) {
+        if (!await ask("The " + base.weightSets[toSet].name + " are hidden in this gym. Bring them back too?", "Bring back")) return;
+        base = restoreWeightSet(H.gymById(gymId), toSet);
       }
       const r = editItem(base, editItemId, patch, idsWithHistory(H.sets(), gymId));
-      if (r.reason === "blank") { alert("Enter a name for the equipment."); return; }
-      if (r.reason === "duplicate" || r.reason === "hidden") { alert("This gym already has \"" + g.equipment[r.existing].name + "\" (" + (r.reason === "hidden" ? "hidden" : "in use") + ")."); return; }
-      if (!r.ok) { alert("This exercise has logged sets at this gym, so its type and unit can't change."); return; }
+      if (r.reason === "blank") { tell("Enter a name for the equipment."); return; }
+      if (r.reason === "duplicate" || r.reason === "hidden") { tell("This gym already has \"" + g.equipment[r.existing].name + "\" (" + (r.reason === "hidden" ? "hidden" : "in use") + ")."); return; }
+      if (!r.ok) { tell("This exercise has logged sets at this gym, so its type and unit can't change."); return; }
       saveGym(gymId, stackOk && stackPins.length > 0 ? updateItem(r.gym, editItemId, { pins: stackPins, stackSpec: stackToSave(stackForm.readSpec()) }) : r.gym);
       flash = "Saved " + d.name.trim();
       H.goBack();
@@ -474,13 +476,15 @@ export function renderGymSet() {
   H.app.innerHTML =
     subHead(esc(ws.name), "Back without saving") +
     muted(used + " exercises use this list. Weights are in " + ws.unit + (bar ? "." : ", per dumbbell (the weight in each hand).")) +
-    "<label>Unit</label>" + L.chips("wsUnit", UNITS.map((u) => [u, ws.unit === u, () => {
+    "<label>Unit</label>" + L.chips("wsUnit", UNITS.map((u) => [u, ws.unit === u, async () => {
       if (u === ws.unit) return;
       const r = setWeightSetUnit(g, editSetId, u, idsWithHistory(H.sets(), gymId));
-      if (r.reason === "history") { alert("Exercises using the " + ws.name + " list have logged sets at this gym, so its unit can't be changed."); return; }
-      if (!r.ok || !confirm("Change to " + u + "? The list of weights starts again at the usual " + u + " weights.")) return;
-      saveGym(gymId, r.gym);
-      setPins = [...r.gym.weightSets[editSetId].pins];
+      if (r.reason === "history") { tell("Exercises using the " + ws.name + " list have logged sets at this gym, so its unit can't be changed."); return; }
+      if (!r.ok || !await ask("Change to " + u + "? The list of weights starts again at the usual " + u + " weights.", "Change")) return;
+      const next = setWeightSetUnit(H.gymById(gymId), editSetId, u, idsWithHistory(H.sets(), gymId));
+      if (!next.ok) return H.render();
+      saveGym(gymId, next.gym);
+      setPins = [...next.gym.weightSets[editSetId].pins];
       H.render();
     }])) +
     (bar
@@ -506,7 +510,7 @@ export function renderGymSet() {
     back: H.goBack,
     addBtn: () => {
       const w = toNumber($("w_add").value);
-      if (!(w > 0)) { alert("Enter a weight."); return; }
+      if (!(w > 0)) { tell("Enter a weight."); return; }
       setPins = addPin(setPins, w);
       $("w_add").value = "";
       draw("Added " + w + " " + ws.unit + ".");
@@ -515,10 +519,10 @@ export function renderGymSet() {
     saveSet: () => {
       if (bar) {
         const top = toNumber($("w_top").value);
-        if (!(top >= 10)) { alert("Enter a top weight of at least 10."); return; }
+        if (!(top >= 10)) { tell("Enter a top weight of at least 10."); return; }
         saveGym(gymId, updateWeightSet(g, editSetId, { top }));
       } else {
-        if (setPins.length === 0) { alert("Add at least one weight."); return; }
+        if (setPins.length === 0) { tell("Add at least one weight."); return; }
         saveGym(gymId, updateWeightSet(g, editSetId, { pins: setPins, stackSpec: null }));
       }
       done();
@@ -589,7 +593,7 @@ export function renderGymAdd() {
     addBtn: () => {
       // The old add works out the new gym (its name, id and the copied equipment); it is saved as table rows.
       const r = addGym(H.gymsView(), draft.name, draft.from ? { from: draft.from, ids: [...draft.ids] } : {});
-      if (r.id === null) { alert("Enter a name for the gym."); return; }
+      if (r.id === null) { tell("Enter a name for the gym."); return; }
       let copiedFor = 0;
       let person = null;
       if (draft.from && draft.ids.size > 0 && (draft.weights || draft.notes || draft.use)) {

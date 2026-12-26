@@ -12,7 +12,7 @@ import { hasPins } from "./stacks.js";
 import { LIST_KINDS, listKindOf } from "./gym.js";
 import { supportsWarmup, setNever, useOf, setUse, isSingle, setSingle, setDefaults, setPersonal } from "./store.js";
 import { muscleOf, muscleLabel, addPair, removePair, pairedWith, isSuitable, setSuitable, hasPair, pairCandidates, ANY_DAY_SUPERSET } from "./superset.js";
-import { $, esc, numField, cols, box, muted, subHead, wire, addChoices, formHtml, bindForm, blocks } from "./ui.js";
+import { $, esc, numField, cols, box, muted, subHead, wire, addChoices, formHtml, bindForm, blocks, ask } from "./ui.js";
 
 const H = {};
 export const initSetup = (h) => Object.assign(H, h);
@@ -236,9 +236,9 @@ export function renderEdit() {
     const group = (id, title, list) => list.length ? muted("<strong>" + title + "</strong>") + L.items(id, pairRows(list)) : "";
     $("ssBody").innerHTML =
       muted("Mark this exercise as suitable for supersets, then choose what it can be paired with.") +
-      L.chips("ssSwitch", [["Not for supersets", !on, () => {
+      L.chips("ssSwitch", [["Not for supersets", !on, async () => {
         const n = pairedWith(prefs, e.id).length;
-        if (n > 0 && !confirm("Turning this off removes its " + n + (n === 1 ? " pair" : " pairs") + ". Continue?")) return;
+        if (n > 0 && !await ask("Turning this off removes its " + n + (n === 1 ? " pair" : " pairs") + ".", "Turn off", { danger: true })) return;
         ssDraft.prefs = setSuitable(prefs, e.id, false);
         drawSuperset();
       }], ["Suitable for supersets", on, () => { ssDraft.prefs = setSuitable(prefs, e.id, true); drawSuperset(); }]]) +

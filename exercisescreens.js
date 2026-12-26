@@ -11,7 +11,7 @@ import { isCardio, makeCardioSet, todaysEntries, circuitEntries, describeEntry, 
 import { convert } from "./gym.js";
 import { supportsWarmup, isSingle } from "./store.js";
 import { pbGroups, pbCardGroup, cardBests, newBests, newBestLines, localDayOf } from "./pbs.js";
-import { $, esc, optionsHtml, selectHtml, field, numField, cols, ghostBtn, wire } from "./ui.js";
+import { $, esc, optionsHtml, selectHtml, field, numField, cols, ghostBtn, wire, ask, tell } from "./ui.js";
 
 const H = {};
 export const initExercise = (h) => Object.assign(H, h);
@@ -368,7 +368,7 @@ function bindCardioPanel(p, i) {
   wire({
     stop: () => {
       const now = Date.now();
-      if (chooseDuration(toNumber(p.min), toNumber(p.sec), machineElapsed(H.workout(), mkey(e.id), now)) === null) { alert("The clock has not started: type the minutes."); return; }
+      if (chooseDuration(toNumber(p.min), toNumber(p.sec), machineElapsed(H.workout(), mkey(e.id), now)) === null) { tell("The clock has not started: type the minutes."); return; }
       H.setWorkout(stopMachine(H.workout(), mkey(e.id), now));
       render();
     },
@@ -376,16 +376,17 @@ function bindCardioPanel(p, i) {
       H.setWorkout(restartMachine(H.workout(), mkey(e.id)));
       render();
     },
-    finishCardio: () => {
+    finishCardio: async () => {
       if (todaysEntries(gymSets(), e.id).length > 0) return;
       const now = new Date();
       const duration = chooseDuration(toNumber(p.min), toNumber(p.sec), machineElapsed(H.workout(), mkey(e.id), now.getTime()));
-      if (duration === null) { alert("Enter the time."); return; }
+      if (duration === null) { tell("Enter the time."); return; }
       const start = chooseStart({ text: p.startText, timerStart: machineStart(H.workout(), mkey(e.id)), minutes: duration.minutes, now });
-      if (start === null) { alert("Enter the start time, like 07:30."); return; }
+      if (start === null) { tell("Enter the start time, like 07:30."); return; }
       const distance = toNumber(p.distance);
       const hasDistance = distance !== null && distance > 0;
-      if (!hasDistance && !confirm("No distance entered, so no speed or new best. Finish without it?")) return;
+      if (!hasDistance && !await ask("No distance entered, so no speed or new best. Finish without it?", "Finish")) return;
+      if (todaysEntries(gymSets(), e.id).length > 0) return;
       const entry = makeCardioSet({ exerciseId: e.id, minutes: duration.minutes, distance: hasDistance ? distance : null, unit: e.unit, watts: e.watts === false ? undefined : toNumber(p.watts), gymId: curGym(), start, now });
       p.pb = newBestLines(newBests(pbCardGroup(cardGroups(), e.id, curGym()), { speed: setSpeed(entry), watts: entry.watts }, localDayOf(new Date()))).map((t) => t + " here");   // judged before the entry is saved
       H.saveSets([...H.sets(), entry]);

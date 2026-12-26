@@ -37,7 +37,7 @@ import { initDaily, renderTargets, openTargets, targetsBack, targetsAll, homeSte
 import { targetsOf } from "./daily.js";
 import { initChallenges, openChallenges, renderChallenges, renderChalLog, renderChalLevels, homeChallengeLine } from "./challengescreens.js";
 import {
-  $, esc, optionsHtml, selectHtml, muted, ghostBtn, subHead, wire, blocks, tabsHtml, icon,
+  $, esc, optionsHtml, selectHtml, muted, ghostBtn, subHead, wire, blocks, tabsHtml, icon, ask, closeAsk,
 } from "./ui.js";
 
 // ---------- Saved data ----------
@@ -301,6 +301,7 @@ function armBack() {
   if (!history.state || !history.state.armed) history.pushState({ armed: true }, "");
 }
 window.addEventListener("popstate", () => {
+  if (closeAsk()) return armBack();   // back closes an open question first
   if (!(screen in TAB_GO_SCREENS) && !(screen === "report" && rep.from === "progress")) goBack();   // on a tab screen, back leaves the app as usual
 });
 
@@ -442,9 +443,10 @@ function renderStart() {
     setupBtn: () => go("setup"),
     more: () => { showMore = !showMore; render(); },
     doneToggle: () => { showDone = !showDone; render(); },
-    endWorkout: () => {
+    endWorkout: async () => {
       const empty = !workoutHasSets(workout, sets);   // nothing logged: End throws the workout away
-      if (!confirm(empty ? "Nothing was logged. Discard this workout?" : "End the workout and stop the timer?")) return;
+      if (!await (empty ? ask("Nothing was logged. Discard this workout?", "Discard", { danger: true }) : ask("End the workout and stop the timer?", "End workout"))) return;
+      if (!workout) return;
       workout = empty ? null : endWorkout(workout, Date.now());
       save(KEY.workout, workout);
       render();

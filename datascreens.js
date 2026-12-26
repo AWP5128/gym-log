@@ -12,7 +12,7 @@ import { makeAuth, loadClient } from "./auth.js";
 import { readFile } from "./garminfile.js";
 import { dedupe, matchActivities, importActivities, importDays, garminStatus, describe, accepted, defaultChoice, nextChoice, canChange, CHOICE_LABEL } from "./garmin.js";
 import { saveGym } from "./gymscreens.js";
-import { $, esc, box, muted, subHead, wire, sendFile, blocks } from "./ui.js";
+import { $, esc, box, muted, subHead, wire, sendFile, blocks, ask, tell } from "./ui.js";
 
 const H = {};
 export const initData = (h) => Object.assign(H, h);
@@ -50,10 +50,11 @@ async function importFile(ev) {
   } else if (kind === "backup") {
     const r = parseBackup(text);
     if (r.error) backupMsg = r.error;
-    else if (!confirm(
+    else if (!await ask(
       "Restore this backup?\n\nIn the file: " + describeData(dataSummary(r.backup.store, r.backup.sets)) +
       "\nOn this phone now: " + describeData(dataSummary(H.wholeStore(), H.sets())) +
-      "\n\nThis replaces what is on this phone."
+      "\n\nThis replaces what is on this phone.",
+      "Restore", { danger: true }
     )) backupMsg = "Restore cancelled.";
     else {
       const v4 = r.backup.db;   // the saved tables as they were, with Garmin rows and the golf and walk workouts
@@ -62,7 +63,7 @@ async function importFile(ev) {
         save(KEY.beforeRestore, { at: new Date().toISOString(), store: H.db() });   // a safety copy of everything, in case of a mistake
         H.saveDb(v4);
         save(KEY.sync, emptySync());   // a restored copy is sent as new data; it never deletes anything online
-        alert("Backup restored. The app will now reload.");
+        await tell("Backup restored. The app will now reload.");
         location.reload();
         return;
       }
@@ -232,7 +233,7 @@ function wireAccount() {
       if (r.ok) { acct.passkeys = await a.passkeyCount(); if (acct.passkeys === null) acct.passkeys = 1; acct.msg = "Passkey added. Sign out and try Sign in with passkey to prove it works."; }
       else acct.msg = r.error;
     }),
-    acctRetire: () => { if (!confirm("Replace the one-time password with a random one? Afterwards only your passkey signs you in on any device. A lost phone then needs a new one-time password from the dashboard.")) return;
+    acctRetire: async () => { if (!await ask("Replace the one-time password with a random one? Afterwards only your passkey signs you in on any device. A lost phone then needs a new one-time password from the dashboard.", "Replace", { danger: true })) return;
       run(async (a) => { const r = await a.retirePassword(); if (r.ok) acct.viaPasskey = false; acct.msg = r.ok ? "The one-time password is retired." : r.error; }); },
     acctOut: () => run(async (a) => { await a.signOut(); acct.step = "out"; acct.personId = null; acct.viaPasskey = false; acct.passkeys = null; }),
   });

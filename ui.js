@@ -135,6 +135,42 @@ export function wire(handlers, suffix = "") {
   }
 }
 
+// ---------- Questions and messages ----------
+// The app's own panel at the bottom of the screen, in place of the browser's pop-up boxes. The buttons are
+// always in the same places: Cancel on the left, the action on the right. Only one panel is open at a time.
+let cancelAsk = null;
+export function closeAsk() {   // used by the phone's back button: same as Cancel. True when a panel was open.
+  if (!cancelAsk) return false;
+  cancelAsk();
+  return true;
+}
+function panel(message, buttons) {
+  closeAsk();
+  return new Promise((done) => {
+    const over = document.createElement("div");
+    over.className = "cxov askov";
+    over.innerHTML = '<div class="cxsheet asksheet" role="alertdialog" aria-modal="true"><p></p><div class="askrow"></div></div>';
+    over.querySelector("p").textContent = message;
+    const close = (answer) => { cancelAsk = null; over.remove(); done(answer); };
+    cancelAsk = () => close(false);
+    over.onclick = (ev) => { if (ev.target === over) close(false); };   // a tap outside is Cancel
+    const made = buttons.map(([label, cls, answer]) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.className = cls;
+      b.onclick = () => close(answer);
+      return b;
+    });
+    over.querySelector(".askrow").append(...made);
+    document.body.appendChild(over);
+    made[0].focus({ preventScroll: true });
+  });
+}
+// Resolves true only when the action button is tapped. danger colours it red (something is removed or lost).
+export const ask = (message, yes, { no = "Cancel", danger = false } = {}) =>
+  panel(message, [[no, "", false], [yes, danger ? "yes bad" : "yes", true]]);
+export const tell = (message) => panel(message, [["OK", "yes", true]]);
+
 // Adds a big button to the list with the given id for each [html, onclick] row.
 export function addItems(id, rows) {
   $(id).append(...rows.map(([html, onclick]) => {

@@ -381,6 +381,13 @@ button.bad { color: var(--bad); }
 .cxshows { margin: 6px 2px; }
 .cxov { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
 .cxsheet { background: var(--card); width: 100%; max-width: 480px; border-radius: 18px 18px 0 0; border: 1px solid var(--line); padding: 12px 14px 16px; max-height: 85vh; overflow: auto; }
+.askov { z-index: 30; }
+.asksheet { padding: 18px 14px calc(16px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+.asksheet p { margin: 0 0 16px; white-space: pre-line; line-height: 1.4; }
+.askrow { display: flex; gap: 10px; }
+.askrow button { flex: 1; min-height: 56px; font-size: 1.05rem; font-weight: 700; }
+.askrow button.yes { background: var(--go); border-color: var(--go); color: #fff; }
+.askrow button.yes.bad { background: var(--bad); border-color: var(--bad); }
 .cxsheet h2 { font-size: 1.05rem; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; }
 .cxfld { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; }
 .cxfld > span { color: var(--sub); font-size: 0.9rem; }
