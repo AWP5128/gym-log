@@ -173,7 +173,6 @@ export function roleOf(db, personId, gymId) {
   if (m) return m.status === "active" ? m.role : "member";
   return rowsOf(db, "gym_member").some((r) => r.personId === personId) ? "none" : "owner";
 }
-export const canEditGym = (db, personId, gymId) => ["owner", "editor"].includes(roleOf(db, personId, gymId));
 
 // The people who could be given a place at a gym, other than the person asking: [{ id, name, role }] where role is "none", "member",
 // "editor" or "owner". Only the people this phone knows about (the database shows a person who is in no gym yet to everyone).

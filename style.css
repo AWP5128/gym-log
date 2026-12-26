@@ -117,7 +117,6 @@ summary { padding: 4px 0; }
 .timebar .tm { font-size: 1.4rem; color: var(--ink); }
 html { -webkit-text-size-adjust: 100%; }
 button, select, input, textarea, summary { touch-action: manipulation; }
-button.faintlink { display: block; width: 100%; background: transparent; border: none; color: var(--sub); font-size: 0.9rem; margin-top: 12px; text-decoration: underline; }
 
 /* ---- Logging screen ---- */
 /* The logging screen: a slim header, the sets so far, then the weight and reps. */
@@ -258,7 +257,6 @@ body.ontrain, body.onpb { padding-bottom: 0; }
 .actrow small { display: block; margin-top: 2px; color: var(--sub); font-size: 0.85rem; }
 
 /* Small shared helpers: spacing and hiding (instead of style="..." in the screens). */
-.mt0 { margin-top: 0 !important; }
 .mt6 { margin-top: 6px !important; }
 .mt8 { margin-top: 8px !important; }
 .mt10 { margin-top: 10px !important; }

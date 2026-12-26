@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openDb, rowsOf, putGym, gymsOf, hiddenGymsOf, hideGym, roleOf, canEditGym, peopleAt, setMemberRole, memberOf } from "./db.js";
+import { openDb, rowsOf, putGym, gymsOf, hiddenGymsOf, hideGym, roleOf, peopleAt, setMemberRole, memberOf } from "./db.js";
 import { toStoreV4 } from "./schema4.js";
 import { migrateLegacy, blankGym } from "./store.js";
 
@@ -22,14 +22,6 @@ test("roleOf: the phone's owner owns every gym; a person with other memberships 
   const db2 = setMemberRole(db, "main", "sam", "member");
   assert.equal(roleOf(db2, "sam", "main"), "member");
   assert.equal(roleOf(db2, "sam", "gym-b"), "none");
-});
-
-test("canEditGym: owner and editor yes, member no", () => {
-  let db = setMemberRole(base(), "main", "sam", "editor");
-  assert.equal(canEditGym(db, "sam", "main"), true);
-  db = setMemberRole(db, "main", "sam", "member");
-  assert.equal(canEditGym(db, "sam", "main"), false);
-  assert.equal(canEditGym(db, A, "main"), true);
 });
 
 test("setMemberRole gives a role, changes it, takes a person out, and keeps their own columns", () => {

@@ -99,15 +99,6 @@ export function saveRun(db, view, date, { status, elapsedS, skipped }) {
   return putRow(db, "circuit_run", row);
 }
 
-// The exercise ids of a circuit are "done today" in the normal lists once the run is done (completed or finished early); paused does not count.
-export const doneExerciseIds = (db, personId, gymId, date) => {
-  const out = new Set();
-  for (const c of circuitsOf(db, personId, gymId)) {
-    if (runOf(db, c.id, date)?.status === "done") for (const e of c.exercises) out.add(e.exerciseId);
-  }
-  return out;
-};
-
 // The sessions a circuit shows under: every session its exercises normally belong to (groupsOf(exerciseId) gives that list), else `fallback`.
 export function sessionsOf(view, groupsOf, fallback) {
   const out = [...new Set(view.exercises.flatMap((e) => groupsOf(e.exerciseId)))];

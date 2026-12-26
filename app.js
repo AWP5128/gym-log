@@ -409,7 +409,7 @@ function renderStart() {
   const { shown, toggle } = commonSplit(openKind, showMore, "more", small);
 
   let message = "";
-  if (all.length === 0) message = "No exercises here yet. You will be able to add some in a later step.";
+  if (all.length === 0) message = "No exercises here yet. Add equipment in Settings > Gyms.";
   else if (shown.length === 0 && openKind.length === 0 && open.length > 0) message = "Nothing left in this list. The other lists still have exercises.";
   else if (shown.length === 0 && finished.length > 0) message = open.length === 0 ? "All done for today. Nice work." : "All the main exercises are done.";
 

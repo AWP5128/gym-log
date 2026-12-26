@@ -7,7 +7,7 @@ import { migrateLegacy } from "./store.js";
 import { makeSet } from "./log.js";
 import { detectChanges, orderChanges, emptySync, rowKey } from "./sync.js";
 import { toDbRow, fromDbRow } from "./dbload.js";
-import { circuitView, circuitsOf, saveCircuit, removeCircuit, runId, runOf, saveRun, progress, planned, doneExerciseIds, sessionsOf, repsFor } from "./circuits.js";
+import { circuitView, circuitsOf, saveCircuit, removeCircuit, runId, runOf, saveRun, progress, planned, sessionsOf, repsFor } from "./circuits.js";
 
 const fresh = () => openDb(toStoreV4(migrateLegacy({}), []));   // person awp, gym main
 let n = 0;
@@ -85,19 +85,16 @@ test("planned: reps per round, and a weight changed in an earlier round carries 
   assert.equal(planned(v, run, [s], 0, 2).weight, null);
 });
 
-test("a run: saved, resumed, finished; only a done run counts the exercises as done today", () => {
+test("a run: saved, resumed, finished; one run for the day", () => {
   let { db, id } = make(fresh());
   const v = circuitView(db, id);
   assert.equal(runOf(db, id, DAY), null);
   db = saveRun(db, v, DAY, { status: "paused", elapsedS: 125.4, skipped: [] });
   let run = runOf(db, id, DAY);
   assert.deepEqual([run.status, run.elapsedS, run.personId, run.skipped], ["paused", 125, "awp", undefined]);
-  assert.equal(doneExerciseIds(db, "awp", "main", DAY).size, 0);
   db = saveRun(db, v, DAY, { status: "done", elapsedS: 300, skipped: [v.exercises[0].id + ":3", v.exercises[0].id + ":3"] });
   run = runOf(db, id, DAY);
   assert.deepEqual([run.status, run.elapsedS, run.skipped.length], ["done", 300, 1]);
-  assert.deepEqual([...doneExerciseIds(db, "awp", "main", DAY)].sort(), ["cable", "crunch", "raise"]);
-  assert.equal(doneExerciseIds(db, "awp", "main", "2026-12-18").size, 0);
   assert.equal(rowsOf(db, "circuit_run").length, 1);                              // still one run for the day
   db = saveRun(db, v, DAY, { elapsedS: 400 });                                    // only the clock changed: status stays
   assert.equal(runOf(db, id, DAY).status, "done");

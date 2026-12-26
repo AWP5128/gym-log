@@ -107,7 +107,7 @@ export function renderSetup() {
           muted("Hides a whole group from all your lists here. Single exercises can be set on their own screens."))
       : "") +
     L.items("list", normal.map(rowFor)) +
-    (list.length === 0 ? muted("No exercises here yet. You will be able to add some in a later step.") : "") +
+    (list.length === 0 ? muted("No exercises here yet. Add equipment in Settings > Gyms.") : "") +
     (hiddenHere.length > 0 ? "<h2>Never used here (" + hiddenHere.length + ")</h2>" + L.items("neverList", hiddenHere.map(rowFor)) : "");
   flash = "";
   L.bind();

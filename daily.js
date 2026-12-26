@@ -51,7 +51,6 @@ export function dayMap(db, personId) {
 }
 // The measures this person's watch has data for (HRV and endurance only when some day has them).
 export const measuresFor = (days) => MEASURES.filter((m) => !["hrv", "endu"].includes(m.id) || [...days.values()].some((d) => d[m.total] !== undefined));
-export const hasDays = (days) => days.size > 0;
 
 const firstOfMonth = (d, n) => { const t = new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1 + n, 1)); return t.toISOString().slice(0, 10); };
 const mondayOf = (d) => addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7));

@@ -236,9 +236,6 @@ export function viewReport(db, period, key, filter = {}) {
   return { key, period, label: periodLabel(key, period), range: [from, to], data: merge(days), children };
 }
 
-// How many groups of a filter have something chosen (for the Filter button), and the muscles there is data for, biggest first.
-export const muscleList = (db) => merge(buildReport(db, "year")).byMuscle.map(([label]) => label);
-
 // The heart-rate table for one kind of activity ("all" or an activity type): a row per zone with its seconds and share of the time,
 // then below zone 1, then the total. Empty when there is no heart-rate data.
 export function zoneRows(zones, type = "all") {
